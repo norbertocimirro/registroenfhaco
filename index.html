@@ -41,7 +41,7 @@
 <body>
     <div id="root"></div>
 
-    <script>
+    <script type="text/babel">
         const firebaseConfig = {
             apiKey: "AIzaSyCJJX95TGZD9neKRWuu8HjedZKKRie5Uxw",
             authDomain: "gtsae-haco.firebaseapp.com",
@@ -50,55 +50,1420 @@
             messagingSenderId: "177895085134",
             appId: "1:177895085134:web:40731911ad0a47bf7edf1f"
         };
+
+        let dbFS = null;
         if (!firebase.apps.length) firebase.initializeApp(firebaseConfig);
-        window.dbFS = firebase.firestore();
+        dbFS = firebase.firestore();
+
+        const { useState, useEffect, useRef, useMemo } = React;
         Chart.defaults.color = '#94a3b8';
         Chart.defaults.font.family = 'Inter';
 
-        function sanitizeModuleCode(raw) {
-            return raw
-                .replace(/^\uFEFF/, '')
-                .replace(/^\s*import\s*\{[\s\S]*?\}\s*from\s*['"][^'"]+['"][^\n]*/gm, '')
-                .replace(/^\s*import\b[^\n]*/gm, '')
-                .replace(/^\s*export\s+(?:default\s+)?/gm, '');
-        }
-
-        async function bootModularApp() {
-            const root = document.getElementById('root');
-            const files = ['dados.js', 'calculadoras.js', 'soic.js', 'app.js'];
-
-            try {
-                const sources = [];
-                for (const file of files) {
-                    const res = await fetch(`./${file}?v=${Date.now()}`);
-                    if (!res.ok) {
-                        throw new Error(`Arquivo não encontrado no servidor: ${file} (HTTP ${res.status})`);
-                    }
-                    const cleaned = sanitizeModuleCode(await res.text());
-                    try {
-                        Babel.transform(cleaned, { presets: ['react'] });
-                    } catch (fileErr) {
-                        throw new Error(`Erro de sintaxe em ${file}:\n${fileErr.message}`);
-                    }
-                    sources.push(cleaned);
+        class ErrorBoundary extends React.Component {
+            constructor(props) {
+                super(props);
+                this.state = { hasError: false, errorMsg: '' };
+            }
+            static getDerivedStateFromError(error) {
+                return { hasError: true, errorMsg: error.toString() };
+            }
+            render() {
+                if (this.state.hasError) {
+                    return (
+                        <div className="p-6 m-4 bg-red-950/80 border border-red-700 rounded-xl text-red-200 space-y-3">
+                            <div className="font-black uppercase text-xs tracking-wider text-red-400">Erro de Renderização</div>
+                            <pre className="text-xs font-mono whitespace-pre-wrap bg-slate-950 p-3 rounded border border-red-900">{this.state.errorMsg}</pre>
+                            <button type="button" onClick={() => this.setState({ hasError: false, errorMsg: '' })} className="px-4 py-2 bg-red-600 hover:bg-red-500 text-white rounded-lg text-xs font-bold">
+                                Tentar Novamente
+                            </button>
+                        </div>
+                    );
                 }
-
-                const combinedJSX = sources.join('\n\n');
-                const compiledJS = Babel.transform(combinedJSX, { presets: ['react'] }).code;
-                const runApp = new Function(compiledJS);
-                runApp();
-            } catch (err) {
-                console.error(err);
-                root.innerHTML = `
-                    <div style="max-width:640px;margin:60px auto;padding:24px;background:#1e293b;border:1px solid #ef4444;border-radius:12px;color:#f8fafc;font-family:Inter,sans-serif;">
-                        <h2 style="color:#f87171;margin-top:0;font-size:18px;">Falha ao iniciar o GT SAE HACO</h2>
-                        <pre style="background:#0f172a;padding:14px;border-radius:8px;border:1px solid #334155;color:#fca5a5;font-size:12px;white-space:pre-wrap;overflow-x:auto;">${err.message}</pre>
-                    </div>
-                `;
+                return this.props.children;
             }
         }
 
-        bootModularApp();
+        const Icons = {
+            Shield: ({size=24}) => <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>,
+            Dashboard: ({size=20}) => <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="3" y="3" width="7" height="9"/><rect x="14" y="3" width="7" height="5"/><rect x="14" y="12" width="7" height="9"/><rect x="3" y="16" width="7" height="5"/></svg>,
+            Folder: ({size=20}) => <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>,
+            FileEdit: ({size=20}) => <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>,
+            Chart: ({size=20}) => <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>,
+            Back: ({size=20}) => <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><polyline points="15 18 9 12 15 6"/></svg>,
+            Save: ({size=20}) => <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>,
+            Pdf: ({size=20}) => <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><polyline points="10 9 9 9 8 9"/></svg>,
+            Trash: ({size=16}) => <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>,
+            Cloud: ({size=14}) => <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"/></svg>,
+            Local: ({size=14}) => <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="2" y="2" width="20" height="8" rx="2" ry="2"/><rect x="2" y="14" width="20" height="8" rx="2" ry="2"/><line x1="6" y1="6" x2="6.01" y2="6"/><line x1="6" y1="18" x2="6.01" y2="18"/></svg>,
+            ChevronDown: ({size=20}) => <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><polyline points="6 9 12 15 18 9"/></svg>,
+            Activity: ({size=20}) => <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>,
+            Calculator: ({size=20}) => <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="4" y="2" width="16" height="20" rx="2" ry="2"/><line x1="8" y1="6" x2="16" y2="6"/><line x1="8" y1="10" x2="16" y2="10"/><line x1="8" y1="14" x2="16" y2="14"/><line x1="8" y1="18" x2="16" y2="18"/></svg>,
+            Lock: ({size=24}) => <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>,
+            Droplets: ({size=20}) => <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"/></svg>,
+            Sparkles: ({size=16}) => <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z"/></svg>
+        };
+
+        const ChartComponent = ({ type, data, options, height = "100%" }) => {
+            const chartRef = useRef(null);
+            const chartInstance = useRef(null);
+            useEffect(() => {
+                if (chartInstance.current) chartInstance.current.destroy();
+                Chart.defaults.color = window.matchMedia('print').matches ? '#334155' : '#94a3b8';
+                chartInstance.current = new Chart(chartRef.current.getContext('2d'), { type, data, options });
+                return () => { if (chartInstance.current) chartInstance.current.destroy(); };
+            }, [data, options, type]);
+            return <div style={{ position: 'relative', height, width: '100%' }}><canvas ref={chartRef}></canvas></div>;
+        };
+
+        const wrapText = (text, maxLength = 14) => {
+            const words = text.split(' ');
+            let lines = [];
+            let currentLine = '';
+            words.forEach(w => {
+                if ((currentLine + w).length > maxLength) {
+                    if (currentLine.trim()) lines.push(currentLine.trim());
+                    currentLine = w + ' ';
+                } else currentLine += w + ' ';
+            });
+            if (currentLine.trim()) lines.push(currentLine.trim());
+            return lines;
+        };
+
+        const AVALIADORES = ["Ten Cimirro", "Ten Bárbara Viegas", "Ten Renata", "Ten Jéssica Cunha", "Ten Zomer", "Sgt Leonarczyk", "Sgt Thamires Queiroz"];
+        const PERIODOS = [
+            { id: '2026-07', label: '15/07/2026 a 14/08/2026', short: 'Jul/Ago' },
+            { id: '2026-08', label: '15/08/2026 a 14/09/2026', short: 'Ago/Set' },
+            { id: '2026-09', label: '15/09/2026 a 14/10/2026', short: 'Set/Out' },
+            { id: '2026-10', label: '15/10/2026 a 14/11/2026', short: 'Out/Nov' },
+            { id: '2026-11', label: '15/11/2026 a 14/12/2026', short: 'Nov/Dez' },
+            { id: '2026-12', label: '15/12/2026 a 14/01/2027', short: 'Dez/Jan' },
+            { id: '2027-01', label: '15/01/2027 a 14/02/2027', short: 'Jan/Fev' },
+            { id: '2027-02', label: '15/02/2027 a 14/03/2027', short: 'Fev/Mar' }
+        ];
+
+        const PERGUNTAS_AUDITORIA = [
+            { id: 1, sec: "Histórico de Enfermagem", text: "Possui Histórico de Enfermagem na admissão hospitalar?" },
+            { id: 2, sec: "Histórico de Enfermagem", text: "Possui identificação completa do paciente?" },
+            { id: 3, sec: "Histórico de Enfermagem", text: "O formulário foi completamente preenchido?" },
+            { id: 4, sec: "Histórico de Enfermagem", text: "Possui registro do exame físico?" },
+            { id: 5, sec: "Histórico de Enfermagem", text: "O formulário encontra-se devidamente carimbado e assinado?" },
+            { id: 6, sec: "Diagnóstico de Enfermagem", text: "Possui Diagnóstico de Enfermagem?" },
+            { id: 7, sec: "Diagnóstico de Enfermagem", text: "Possui identificação completa do paciente?" },
+            { id: 8, sec: "Diagnóstico de Enfermagem", text: "O formulário encontra-se devidamente carimbado e assinado?" },
+            { id: 9, sec: "Diagnóstico de Enfermagem", text: "Possui Diagnósticos de Enfermagem na SAE Perioperatória?" },
+            { id: 10, sec: "Planejamento de Enfermagem", text: "Observa-se o estabelecimento de Diagnósticos prioritários na Evolução?" },
+            { id: 11, sec: "Planejamento de Enfermagem", text: "São determinados os resultados esperados, na Evolução de Enfermagem?" },
+            { id: 12, sec: "Planejamento de Enfermagem", text: "Os resultados esperados são compatíveis com os Diagnósticos?" },
+            { id: 13, sec: "Planejamento de Enfermagem", text: "São determinados os prazos para a resolução dos problemas encontrados?" },
+            { id: 14, sec: "Planejamento de Enfermagem", text: "O formulário encontra-se devidamente carimbado e assinado?" },
+            { id: 15, sec: "Implementação", text: "São elaboradas as Prescrições de Enfermagem na admissão e diariamente?" },
+            { id: 16, sec: "Implementação", text: "As Prescrições são compatíveis com os Diagnósticos de Enfermagem?" },
+            { id: 17, sec: "Implementação", text: "Possui Prescrições de Enfermagem adicionais?" },
+            { id: 18, sec: "Implementação", text: "As Prescrições de Enfermagem são aprazadas adequadamente?" },
+            { id: 19, sec: "Implementação", text: "As Prescrições são checadas nos horários aprazados?" },
+            { id: 20, sec: "Implementação", text: "A Prescrição encontra-se devidamente carimbada e assinada?" },
+            { id: 21, sec: "Implementação", text: "Possui Prescrições na SAE Perioperatória?" },
+            { id: 22, sec: "Implementação", text: "O formulário da SAE Perioperatória encontra-se devidamente carimbado e assinado?" },
+            { id: 23, sec: "Avaliação de Enfermagem", text: "Os resultados avaliados são compatíveis com a Prescrição de Enfermagem?" },
+            { id: 24, sec: "Avaliação de Enfermagem", text: "Possui Evolução de Enfermagem diária?" },
+            { id: 25, sec: "Avaliação de Enfermagem", text: "As Evoluções apresentam a avaliação do estado geral do paciente?" },
+            { id: 26, sec: "Avaliação de Enfermagem", text: "Em caso de transferência, há Evolução do setor de origem e de destino?" },
+            { id: 27, sec: "Avaliação de Enfermagem", text: "Em caso de óbito, há evolução de enfermagem relativa ao ocorrido?" },
+            { id: 28, sec: "Avaliação de Enfermagem", text: "A Evolução de Enfermagem encontra-se devidamente carimbada e assinada?" },
+            { id: 29, sec: "Avaliação de Enfermagem", text: "São registradas anotações de Enfermagem?" },
+            { id: 30, sec: "Avaliação de Enfermagem", text: "As Anotações de Enfermagem encontram-se devidamente carimbadas e assinadas?" },
+            { id: 31, sec: "Avaliação de Enfermagem", text: "São registradas anotações no formulário da SRPA?" },
+            { id: 32, sec: "Avaliação de Enfermagem", text: "As Anotações da SRPA encontram-se devidamente carimbadas e assinadas?" }
+        ];
+
+        const calculateStats = (records) => {
+            const qStats = PERGUNTAS_AUDITORIA.map(q => {
+                let sim = 0, nao = 0, na = 0;
+                records.forEach(r => {
+                    if (r.answers[q.id] === 'SIM') sim++;
+                    else if (r.answers[q.id] === 'NÃO') nao++;
+                    else if (r.answers[q.id] === 'NA') na++;
+                });
+                const totalValido = sim + nao;
+                return { ...q, sim, nao, na, pct: totalValido > 0 ? Math.round((sim / totalValido) * 100) : 0, pctFalta: totalValido > 0 ? Math.round((nao / totalValido) * 100) : 0, totalValido };
+            });
+            let tSim = 0, tNao = 0;
+            qStats.forEach(s => { tSim += s.sim; tNao += s.nao; });
+            return { qStats, globalPct: (tSim + tNao) > 0 ? Math.round((tSim / (tSim + tNao)) * 100) : 0, totalSimGeral: tSim, totalNaoGeral: tNao, sections: [...new Set(PERGUNTAS_AUDITORIA.map(q => q.sec))] };
+        };
+
+        const titlesGlasgow = { o: "Abertura Ocular", v: "Resposta Verbal", m: "Resposta Motora" };
+        const titlesBraden = { p: "Percepção Sensorial", u: "Umidade", a: "Atividade", m: "Mobilidade", n: "Nutrição", f: "Fricção / Cisalhamento" };
+        const titlesFugulin = { em: "Estado Mental", ox: "Oxigenação", sv: "Sinais Vitais", mo: "Motilidade", de: "Deambulação", al: "Alimentação", cc: "Cuidado Corporal", el: "Eliminação", te: "Terapêutica", ic: "Integridade Cutânea-Mucosa", cu: "Curativo", tc: "Tempo na troca de curativo" };
+
+        const glasgowFull = {
+            o: ["4 - Espontânea", "3 - Ao chamado verbal", "2 - À pressão / dor", "1 - Ausente"],
+            v: ["5 - Orientado", "4 - Confuso", "3 - Palavras inapropriadas", "2 - Sons incompreensíveis", "1 - Ausente / Intubado"],
+            m: ["6 - Obedece a comandos", "5 - Localiza o estímulo", "4 - Flexão normal (Retirada)", "3 - Flexão anormal (Decorticação)", "2 - Extensão anormal (Descerebração)", "1 - Ausente"]
+        };
+
+        const bradenFull = {
+            p: ["1. Total limitado", "2. Muito limitado", "3. Levemente limitado", "4. Sem limitação"],
+            u: ["1. Constantemente úmida", "2. Muito úmida", "3. Ocasionalmente úmida", "4. Raramente úmida"],
+            a: ["1. Acamado", "2. Em cadeira", "3. Deambula ocasionalmente", "4. Deambula frequentemente"],
+            m: ["1. Total imóvel", "2. Muito limitada", "3. Levemente limitada", "4. Sem limitações"],
+            n: ["1. Muito pobre", "2. Inadequada", "3. Adequada", "4. Excelente"],
+            f: ["1. Problema", "2. Problema potencial", "3. Nenhum problema"]
+        };
+
+        const fugulinFull = {
+            em: ["1 - Orientação no tempo e espaço", "2 - Períodos de desorientação", "3 - Períodos de inconsciência", "4 - Inconsciente"],
+            ox: ["1 - Não depende de Oxigênio", "2 - Uso intermitente de máscara ou Cateter de O2", "3 - Uso contínuo de máscara ou Cateter de O2", "4 - Ventilação Mecânica"],
+            sv: ["1 - Controle de 8/8h ou mais", "2 - Controle de 6/6h", "3 - Controle de 4/4h", "4 - Controle de 2/2h"],
+            mo: ["1 - Movimenta todos os segmentos corporais", "2 - Limitação de movimentos", "3 - Dificuldade para movimentar segmentos...", "4 - Incapaz de movimentar qualquer segmento..."],
+            de: ["1 - Deambula sozinho", "2 - Necessita de auxílio para deambular", "3 - Locomoção através de cadeira de rodas", "4 - Restrito ao leito"],
+            al: ["1 - Autossuficiente", "2 - Oral com auxílio", "3 - Através de Sonda Enteral (SNE)", "4 - Através de Cateter Central (NPT)"],
+            cc: ["1 - Autossuficiente", "2 - Banho no chuveiro e higiene oral auxiliados...", "3 - Banho no chuveiro e higiene oral pela Equipe...", "4 - Banho de leito pela Equipe..."],
+            el: ["1 - Autossuficiente", "2 - Uso de vaso sanitário com auxílio", "3 - Uso de comadre ou eliminação no leito", "4 - Evacuação no Leito e Uso de Cateter Vesical..."],
+            te: ["1 - IM ou VO", "2 - E.V Intermitente", "3 - E.V contínua ou através de cateter", "4 - Uso de drogas vasoativas para manutenção"],
+            ic: ["1 - Pele íntegra", "2 - Alteração da cor da pele e/ou Comp. Derme", "3 - Solução de continuidade envolve subcutâneo...", "4 - Destruição atinge músculo, tendões"],
+            cu: ["1 - Sem curativo", "2 - Troca de curativo 1x/dia", "3 - Troca de curativo 2x/dia", "4 - Troca de curativo 3x/dia"],
+            tc: ["1 - Sem curativo", "2 - Tempo de troca entre 05 e 15min", "3 - Tempo de troca entre 15min a 30min", "4 - Tempo de Troca maior que 30min"]
+        };
+
+        const morseFull = {
+            h: ["Não(0)", "Sim(25)"],
+            d: ["Não(0)", "Sim(15)"],
+            a: ["Nenhum(0)", "Auxílio(15)", "Móveis(30)"],
+            t: ["Não(0)", "Sim(20)"],
+            m: ["Normal(0)", "Fraca(10)", "Comprometida(20)"],
+            e: ["Orientado(0)", "Esquece limites(15)"]
+        };
+
+        const nandaIntegral = [
+            { d: 1, name: "Promoção da Saúde", diagnoses: ["Estilo de vida sedentário", "Controle ineficaz da saúde", "Manutenção ineficaz da saúde", "Comportamento de saúde propenso a risco", "Síndrome do idoso frágil", "Autogestão ineficaz da saúde", "Prontidão para autogestão aprimorada da saúde", "Comportamentos de manutenção doméstica ineficazes"] },
+            { d: 2, name: "Nutrição", diagnoses: ["Deglutição prejudicada", "Nutrição desequilibrada: menor que as necessidades", "Volume de líquidos deficiente", "Risco de volume de líquidos deficiente", "Excesso de volume de líquidos", "Risco de desequilíbrio eletrolítico", "Risco de glicemia instável", "Função hepática prejudicada", "Risco de função hepática prejudicada", "Produção insuficiente de leite materno", "Amamentação ineficaz", "Dinâmica alimentar infantil ineficaz", "Obesidade", "Sobrepeso", "Risco de sobrepeso", "Resposta ineficaz de sucção e deglutição do bebê"] },
+            { d: 3, name: "Eliminação e Troca", diagnoses: ["Eliminação urinária prejudicada", "Retenção urinária", "Risco de retenção urinária", "Incontinência urinária de esforço", "Incontinência urinária de urgência", "Incontinência urinária mista", "Incontinência urinária associada à deficiência", "Constipação", "Risco de constipação", "Constipação percebida", "Constipação funcional crônica", "Risco de constipação funcional crônica", "Continência intestinal prejudicada", "Diarreia", "Incontinência fecal", "Motilidade gastrintestinal disfuncional", "Risco de motilidade gastrintestinal disfuncional", "Troca de gases prejudicada", "Função gastrintestinal prejudicada"] },
+            { d: 4, name: "Atividade/Repouso", diagnoses: ["Distúrbio no padrão do sono", "Privação de sono", "Prontidão para sono aprimorado", "Insônia", "Diminuição da tolerância à atividade", "Risco de diminuição da tolerância à atividade", "Mobilidade física prejudicada", "Mobilidade no leito prejudicada", "Mobilidade em cadeira de rodas prejudicada", "Risco de síndrome do desuso", "Fadiga", "Débito cardíaco diminuído", "Risco de diminuição do débito cardíaco", "Risco de função cardiovascular prejudicada", "Padrão respiratório ineficaz", "Limpeza ineficaz de vias aéreas", "Resposta disfuncional ao desmame ventilatório", "Perfusão tissular periférica ineficaz", "Risco de perfusão tissular periférica ineficaz", "Ventilação espontânea prejudicada", "Risco de sangramento", "Risco de trombose", "Déficit no autocuidado para banho/higiene", "Déficit no autocuidado para alimentação", "Déficit no autocuidado para vestir-se", "Déficit no autocuidado para eliminação"] },
+            { d: 5, name: "Percepção/Cognição", diagnoses: ["Confusão aguda", "Risco de confusão aguda", "Confusão crônica", "Memória prejudicada", "Conhecimento deficiente", "Prontidão para conhecimento aprimorado", "Comunicação verbal prejudicada", "Processo de pensamento perturbado", "Controle de impulso ineficaz", "Controle emocional instável", "Negligência unilateral"] },
+            { d: 6, name: "Autopercepção", diagnoses: ["Desesperança", "Risco de dignidade humana comprometida", "Autoestima baixa crônica", "Autoestima baixa situacional", "Distúrbio na imagem corporal", "Identidade pessoal perturbada"] },
+            { d: 7, name: "Papéis e Relações", diagnoses: ["Processos familiares disfuncionais", "Processos familiares interrompidos", "Tensão do papel de cuidador", "Risco de tensão do papel de cuidador", "Interação social prejudicada", "Desempenho de papel ineficaz", "Síndrome de identidade familiar perturbada", "Paternidade ou maternidade prejudicada"] },
+            { d: 8, name: "Sexualidade", diagnoses: ["Padrão de sexualidade ineficaz", "Disfunção sexual", "Processo de maternidade ineficaz", "Risco de processo de maternidade ineficaz", "Risco de díade materno-fetal perturbada"] },
+            { d: 9, name: "Enfrentamento/Stress", diagnoses: ["Ansiedade", "Medo", "Tristeza crônica", "Luto desadaptativo", "Risco de luto desadaptativo", "Enfrentamento ineficaz", "Enfrentamento familiar comprometido", "Impotência", "Risco de impotência", "Resiliência prejudicada", "Síndrome do trauma de estupro", "Síndrome do estresse de mudança", "Planejamento de atividades ineficaz", "Disreflexia autonômica", "Comportamento infantil desorganizado"] },
+            { d: 10, name: "Princípios de Vida", diagnoses: ["Sofrimento espiritual", "Risco de sofrimento espiritual", "Conflito de decisões", "Não adesão", "Angústia moral", "Religiosidade prejudicada"] },
+            { d: 11, name: "Segurança/Proteção", diagnoses: ["Risco de infecção", "Integridade da pele prejudicada", "Risco de integridade da pele prejudicada", "Integridade tissular prejudicada", "Risco de lesão por pressão em adulto", "Risco de lesão por pressão infantil", "Risco de lesão por pressão neonatal", "Risco de queda", "Risco de aspiração", "Risco de choque", "Risco de trauma vascular", "Risco de lesão do trato urinário", "Risco de lesão de posicionamento perioperatório", "Termorregulação ineficaz", "Hipertermia", "Hipotermia", "Risco de hipotermia", "Risco de reação alérgica", "Risco de comportamento suicida", "Automutilação"] },
+            { d: 12, name: "Conforto", diagnoses: ["Dor aguda", "Dor crônica", "Síndrome de dor crônica", "Dor do parto", "Conforto prejudicado", "Náusea", "Isolamento social"] },
+            { d: 13, name: "Cresc. e Desenvolv.", diagnoses: ["Atraso no desenvolvimento infantil", "Risco de atraso no desenvolvimento infantil", "Atraso no desenvolvimento motor infantil", "Risco de atraso no desenvolvimento motor infantil"] }
+        ];
+
+        const CalcScaleRadio = ({ label, options, values, value, onChange, color='blue' }) => {
+            const colorStyles = { orange: 'bg-orange-600 border-orange-500 text-white shadow-md', blue: 'bg-blue-600 border-blue-500 text-white shadow-md', emerald: 'bg-emerald-600 border-emerald-500 text-white shadow-md', purple: 'bg-purple-600 border-purple-500 text-white shadow-md', cyan: 'bg-cyan-600 border-cyan-500 text-white shadow-md' };
+            const titleColors = { orange: 'text-orange-400', blue: 'text-blue-400', emerald: 'text-emerald-400', purple: 'text-purple-400', cyan: 'text-cyan-400' };
+            return (
+                <div className="space-y-2 mb-4">
+                    <div className={`text-[11px] font-black uppercase tracking-widest ${titleColors[color]}`}>{label}</div>
+                    <div className="flex flex-col gap-2">
+                        {options.map((opt, idx) => {
+                            const val = values ? values[idx] : (typeof opt === 'string' ? idx + 1 : opt);
+                            const active = value === val;
+                            return (
+                                <button key={idx} type="button" onClick={() => onChange(val)} className={`text-left px-4 py-3 rounded-xl text-xs md:text-sm font-semibold transition-all border ${active ? colorStyles[color] : 'bg-slate-800 border-slate-700 text-slate-400 hover:border-slate-500 hover:bg-slate-700/50 hover:text-slate-200'}`}>
+                                    {opt}
+                                </button>
+                            );
+                        })}
+                    </div>
+                </div>
+            );
+        };
+
+        const InputField = ({ label, value, onChange, placeholder='' }) => (
+            <div className="w-full mb-3">
+                <div className="text-[10px] font-bold uppercase text-slate-400 mb-1">{label}</div>
+                <input className="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:border-blue-500 outline-none" value={value} onChange={e => onChange(e.target.value)} placeholder={placeholder}/>
+            </div>
+        );
+
+        const TextAreaField = ({ label, value, onChange, h="h-32", placeholder='' }) => (
+            <div className="w-full mb-3">
+                <div className="text-[10px] font-bold uppercase text-slate-400 mb-1">{label}</div>
+                <textarea className={`w-full bg-slate-800 border border-slate-700 rounded-lg p-3 text-sm text-white focus:border-blue-500 outline-none ${h}`} value={value} onChange={e => onChange(e.target.value)} placeholder={placeholder} />
+            </div>
+        );
+
+        const ElimButtonGroup = ({ label, options, currentVal, onSelect }) => (
+            <div className="mb-3">
+                <div className="text-[9px] text-slate-500 uppercase font-bold mb-1.5">{label}</div>
+                <div className="flex flex-wrap gap-1.5">
+                    {options.map(o => (
+                        <button key={o} type="button" onClick={() => onSelect(o)} className={`px-2 py-1.5 rounded-lg text-[10px] font-bold border transition-colors ${currentVal === o ? 'bg-blue-600 border-blue-500 text-white' : 'bg-slate-800 border-slate-700 text-slate-400 hover:border-slate-500 hover:bg-slate-700/50 hover:text-slate-200'}`}>
+                            {o}
+                        </button>
+                    ))}
+                </div>
+            </div>
+        );
+
+        const CalculadorasApp = () => {
+            const initialState = {
+                glasgow: { o:null, v:null, m:null },
+                braden: { p:null, u:null, a:null, m:null, n:null, f:null },
+                morse: { h:null, d:null, a:null, t:null, m:null, e:null },
+                fugulin: { em:null, ox:null, sv:null, mo:null, de:null, al:null, cc:null, el:null, te:null, ic:null, cu:null, tc:null },
+                bh: { peso: '', horas: '', febre: null, taquipneia: null, sudorese: null, ventMech: null }
+            };
+            const [escalas, setEscalas] = useState(initialState);
+            const [activeTab, setActiveTab] = useState('GLASGOW');
+
+            const glasgowCalc = useMemo(() => {
+                const g=escalas.glasgow; if(g.o===null && g.v===null && g.m===null) return {t: 0, r: "Pendente"};
+                const t=(g.o||0)+(g.v||0)+(g.m||0);
+                let r = "Leve / Normal";
+                if(t >= 3 && t <= 8) r = "Grave (Necessita IOT)";
+                else if(t >= 9 && t <= 12) r = "Moderado";
+                return {t, r};
+            }, [escalas.glasgow]);
+
+            const bradenCalc = useMemo(() => {
+                const b=escalas.braden; if(b.p===null && b.u===null && b.a===null && b.m===null && b.n===null && b.f===null) return {t: 0, r: "Pendente"};
+                const t=(b.p||0)+(b.u||0)+(b.a||0)+(b.m||0)+(b.n||0)+(b.f||0); return {t, r: t>=19?"Sem Risco":t>=15?"Baixo":t>=13?"Moderado":t>=10?"Alto":"Muito Elevado"};
+            }, [escalas.braden]);
+
+            const morseCalc = useMemo(() => {
+                const m=escalas.morse; if(m.h===null && m.d===null && m.a===null && m.t===null && m.m===null && m.e===null) return {t: 0, r: "Pendente"};
+                const t=(m.h||0)+(m.d||0)+(m.a||0)+(m.t||0)+(m.m||0)+(m.e||0); return {t, r: t>=45?"Elevado":t>=25?"Moderado":"Baixo"};
+            }, [escalas.morse]);
+
+            const fugulinCalc = useMemo(() => {
+                const f = escalas.fugulin; const vals = Object.values(f); if(vals.every(x => x === null)) return {t: 0, d: "Pendente"};
+                const t = vals.reduce((a,b)=>(a||0)+(b||0),0);
+                return {t, d: t>34?"Intensivos":t>=30?"Semi-Intensivos":t>=24?"Alta Dependência":t>=18?"Intermediários":"Mínimos"};
+            }, [escalas.fugulin]);
+
+            const piCalc = useMemo(() => {
+                const peso = parseFloat(escalas.bh.peso);
+                const horas = parseFloat(escalas.bh.horas);
+                if(isNaN(peso) || isNaN(horas) || peso <= 0 || horas <= 0) return { total: 0, base: 0, extras: 0, d: "Aguardando Peso e Tempo" };
+                let base = 0.5 * peso * horas;
+                let extras = 0;
+                if (escalas.bh.febre === '37.8 - 38.9°C') extras += (0.1 * peso * horas);
+                if (escalas.bh.febre === '≥ 39.0°C') extras += (0.2 * peso * horas);
+                if (escalas.bh.taquipneia === '21 - 30 irpm') extras += (base * 0.20);
+                if (escalas.bh.taquipneia === '> 30 irpm') extras += (base * 0.40);
+                if (escalas.bh.sudorese === 'Leve') extras += (12.5 * horas);
+                if (escalas.bh.sudorese === 'Moderada') extras += (25 * horas);
+                if (escalas.bh.sudorese === 'Intensa') extras += (41.6 * horas);
+                let total = base + extras;
+                if (escalas.bh.ventMech === 'Sim (Umidificada)') {
+                    const perdaResp = (total * 0.33);
+                    total = total - perdaResp;
+                }
+                return { total: Math.round(total), base: Math.round(base), extras: Math.round(extras), d: "Volume Estimado a Descontar" };
+            }, [escalas.bh]);
+
+            const reset = () => { if(window.confirm("Limpar todos os dados das escalas?")) setEscalas(initialState); };
+
+            return (
+                <div className="max-w-5xl mx-auto w-full animate-fade flex flex-col pb-12 px-4 sm:px-6">
+                    <header className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4 mb-6 bg-slate-900 border border-slate-800 p-6 rounded-2xl shadow-sm">
+                        <div className="flex items-center gap-4">
+                            <div className="p-3 bg-slate-800 border border-slate-700 rounded-xl"><Icons.Calculator size={28} className="text-amber-500"/></div>
+                            <div>
+                                <h1 className="text-xl md:text-2xl font-bold text-white tracking-tight">Cálculos Clínicos</h1>
+                                <p className="text-[11px] font-bold uppercase tracking-widest text-slate-400 mt-1">Ferramentas Rápidas de Enfermagem</p>
+                            </div>
+                        </div>
+                        <button type="button" onClick={reset} className="w-full md:w-auto px-6 py-3 bg-slate-800 hover:bg-slate-700 border border-slate-700 rounded-xl text-sm font-bold text-red-400 transition-colors flex items-center justify-center gap-3 shadow-sm hover:text-red-300">
+                            <Icons.Trash size={18}/> Limpar Dados
+                        </button>
+                    </header>
+
+                    <div className="flex gap-2 bg-slate-900 p-2 rounded-2xl border border-slate-800 mb-8 overflow-x-auto no-scrollbar">
+                        <button type="button" onClick={()=>setActiveTab('GLASGOW')} className={`px-5 py-3 rounded-xl text-xs md:text-sm font-black whitespace-nowrap transition-all ${activeTab==='GLASGOW'?'bg-orange-600 text-white shadow-lg':'text-slate-400 hover:bg-slate-800'}`}>Glasgow</button>
+                        <button type="button" onClick={()=>setActiveTab('BRADEN')} className={`px-5 py-3 rounded-xl text-xs md:text-sm font-black whitespace-nowrap transition-all ${activeTab==='BRADEN'?'bg-blue-600 text-white shadow-lg':'text-slate-400 hover:bg-slate-800'}`}>Braden</button>
+                        <button type="button" onClick={()=>setActiveTab('MORSE')} className={`px-5 py-3 rounded-xl text-xs md:text-sm font-black whitespace-nowrap transition-all ${activeTab==='MORSE'?'bg-purple-600 text-white shadow-lg':'text-slate-400 hover:bg-slate-800'}`}>Morse</button>
+                        <button type="button" onClick={()=>setActiveTab('FUGULIN')} className={`px-5 py-3 rounded-xl text-xs md:text-sm font-black whitespace-nowrap transition-all ${activeTab==='FUGULIN'?'bg-emerald-600 text-white shadow-lg':'text-slate-400 hover:bg-slate-800'}`}>Fugulin</button>
+                        <button type="button" onClick={()=>setActiveTab('BH')} className={`px-5 py-3 rounded-xl text-xs md:text-sm font-black whitespace-nowrap transition-all flex items-center justify-center gap-2 ${activeTab==='BH'?'bg-cyan-600 text-white shadow-lg':'text-slate-400 hover:bg-slate-800'}`}><Icons.Droplets size={16}/> Perdas Insensíveis</button>
+                    </div>
+                    
+                    {activeTab === 'GLASGOW' && (
+                        <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 md:p-8 shadow-sm animate-fade">
+                            <div className="flex flex-col items-center justify-center bg-slate-950 p-6 rounded-2xl mb-8 border border-slate-800 shadow-inner text-center">
+                                <h2 className="text-sm font-black uppercase tracking-widest text-orange-500 mb-2">Escala de Glasgow <span className="text-slate-500 ml-1">(3 a 15 pts)</span></h2>
+                                <div className="text-6xl font-black text-white mb-2">{glasgowCalc.t} <span className="text-xl text-slate-500 font-bold">Pts</span></div>
+                                <div className={`px-6 py-2 rounded-full text-sm font-black uppercase tracking-widest ${glasgowCalc.t > 0 ? 'bg-orange-600 text-white' : 'bg-slate-800 text-slate-500'}`}>{glasgowCalc.r}</div>
+                            </div>
+                            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                                <CalcScaleRadio color="orange" label={titlesGlasgow.o} options={glasgowFull.o} values={[4,3,2,1]} value={escalas.glasgow.o} onChange={v=>setEscalas({...escalas,glasgow:{...escalas.glasgow,o:v}})}/>
+                                <CalcScaleRadio color="orange" label={titlesGlasgow.v} options={glasgowFull.v} values={[5,4,3,2,1]} value={escalas.glasgow.v} onChange={v=>setEscalas({...escalas,glasgow:{...escalas.glasgow,v:v}})}/>
+                                <CalcScaleRadio color="orange" label={titlesGlasgow.m} options={glasgowFull.m} values={[6,5,4,3,2,1]} value={escalas.glasgow.m} onChange={v=>setEscalas({...escalas,glasgow:{...escalas.glasgow,m:v}})}/>
+                            </div>
+                        </div>
+                    )}
+
+                    {activeTab === 'BRADEN' && (
+                        <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 md:p-8 shadow-sm animate-fade">
+                            <div className="flex flex-col items-center justify-center bg-slate-950 p-6 rounded-2xl mb-8 border border-slate-800 shadow-inner text-center">
+                                <h2 className="text-sm font-black uppercase tracking-widest text-blue-500 mb-2">Escala de Braden <span className="text-slate-500 ml-1">(6 a 23 pts)</span></h2>
+                                <div className="text-6xl font-black text-white mb-2">{bradenCalc.t} <span className="text-xl text-slate-500 font-bold">Pts</span></div>
+                                <div className={`px-6 py-2 rounded-full text-sm font-black uppercase tracking-widest ${bradenCalc.t > 0 ? 'bg-blue-600 text-white' : 'bg-slate-800 text-slate-500'}`}>{bradenCalc.r}</div>
+                            </div>
+                            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">{Object.entries(bradenFull).map(([k,opts])=><CalcScaleRadio key={k} color="blue" label={titlesBraden[k]} options={opts} value={escalas.braden[k]} onChange={v=>setEscalas({...escalas,braden:{...escalas.braden,[k]:v}})}/>)}</div>
+                        </div>
+                    )}
+
+                    {activeTab === 'MORSE' && (
+                        <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 md:p-8 shadow-sm animate-fade">
+                            <div className="flex flex-col items-center justify-center bg-slate-950 p-6 rounded-2xl mb-8 border border-slate-800 shadow-inner text-center">
+                                <h2 className="text-sm font-black uppercase tracking-widest text-purple-500 mb-2">Escala de Morse <span className="text-slate-500 ml-1">(0 a 125 pts)</span></h2>
+                                <div className="text-6xl font-black text-white mb-2">{morseCalc.t} <span className="text-xl text-slate-500 font-bold">Pts</span></div>
+                                <div className={`px-6 py-2 rounded-full text-sm font-black uppercase tracking-widest ${morseCalc.t > 0 ? 'bg-purple-600 text-white' : 'bg-slate-800 text-slate-500'}`}>{morseCalc.r}</div>
+                            </div>
+                            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                                <CalcScaleRadio color="purple" label="Histórico de Quedas" options={morseFull.h} values={[0,25]} value={escalas.morse.h} onChange={v=>setEscalas({...escalas,morse:{...escalas.morse,h:v}})}/>
+                                <CalcScaleRadio color="purple" label="Diagnóstico Secundário" options={morseFull.d} values={[0,15]} value={escalas.morse.d} onChange={v=>setEscalas({...escalas,morse:{...escalas.morse,d:v}})}/>
+                                <CalcScaleRadio color="purple" label="Auxílio na Deambulação" options={morseFull.a} values={[0,15,30]} value={escalas.morse.a} onChange={v=>setEscalas({...escalas,morse:{...escalas.morse,a:v}})}/>
+                                <CalcScaleRadio color="purple" label="Terapia Endovenosa" options={morseFull.t} values={[0,20]} value={escalas.morse.t} onChange={v=>setEscalas({...escalas,morse:{...escalas.morse,t:v}})}/>
+                                <CalcScaleRadio color="purple" label="Marcha" options={morseFull.m} values={[0,10,20]} value={escalas.morse.m} onChange={v=>setEscalas({...escalas,morse:{...escalas.morse,m:v}})}/>
+                                <CalcScaleRadio color="purple" label="Estado Mental" options={morseFull.e} values={[0,15]} value={escalas.morse.e} onChange={v=>setEscalas({...escalas,morse:{...escalas.morse,e:v}})}/>
+                            </div>
+                        </div>
+                    )}
+
+                    {activeTab === 'FUGULIN' && (
+                        <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 md:p-8 shadow-sm animate-fade">
+                            <div className="flex flex-col items-center justify-center bg-slate-950 p-6 rounded-2xl mb-8 border border-slate-800 shadow-inner text-center">
+                                <h2 className="text-sm font-black uppercase tracking-widest text-emerald-500 mb-2">Escala de Fugulin HACO <span className="text-slate-500 ml-1">(12 a 48 pts)</span></h2>
+                                <div className="text-6xl font-black text-white mb-2">{fugulinCalc.t} <span className="text-xl text-slate-500 font-bold">Pts</span></div>
+                                <div className={`px-6 py-2 rounded-full text-sm font-black uppercase tracking-widest ${fugulinCalc.t > 0 ? 'bg-emerald-600 text-white' : 'bg-slate-800 text-slate-500'}`}>{fugulinCalc.d}</div>
+                            </div>
+                            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">{Object.entries(fugulinFull).map(([k,opts])=><CalcScaleRadio key={k} color="emerald" label={titlesFugulin[k]} options={opts} value={escalas.fugulin[k]} onChange={v=>setEscalas({...escalas,fugulin:{...escalas.fugulin,[k]:v}})}/>)}</div>
+                        </div>
+                    )}
+
+                    {activeTab === 'BH' && (
+                        <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 md:p-8 shadow-sm animate-fade">
+                            <div className="flex flex-col items-center justify-center bg-slate-950 p-6 rounded-2xl mb-8 border border-slate-800 shadow-inner text-center">
+                                <h2 className="text-sm font-black uppercase tracking-widest text-cyan-500 mb-2">Perdas Insensíveis (Estimativa)</h2>
+                                <div className="text-6xl font-black text-white mb-2">{piCalc.total} <span className="text-xl text-slate-500 font-bold">ml</span></div>
+                                <div className={`px-6 py-2 rounded-full text-sm font-black uppercase tracking-widest ${piCalc.total > 0 ? 'bg-cyan-600 text-white' : 'bg-slate-800 text-slate-500'}`}>{piCalc.d}</div>
+                            </div>
+
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-8">
+                                <div className="bg-slate-950 p-6 rounded-2xl border border-slate-800">
+                                    <label className="text-xs font-black uppercase text-slate-500 tracking-widest block mb-2">Peso do Paciente (Kg)</label>
+                                    <input type="number" className="w-full bg-slate-900 border border-slate-700 rounded-xl px-4 py-3 text-2xl font-black text-white focus:border-cyan-500 outline-none text-center" value={escalas.bh.peso} onChange={e => setEscalas({...escalas, bh: {...escalas.bh, peso: e.target.value}})} placeholder="0.0" />
+                                </div>
+                                <div className="bg-slate-950 p-6 rounded-2xl border border-slate-800">
+                                    <label className="text-xs font-black uppercase text-slate-500 tracking-widest block mb-2">Tempo do Balanço (Horas)</label>
+                                    <input type="number" className="w-full bg-slate-900 border border-slate-700 rounded-xl px-4 py-3 text-2xl font-black text-white focus:border-cyan-500 outline-none text-center" value={escalas.bh.horas} onChange={e => setEscalas({...escalas, bh: {...escalas.bh, horas: e.target.value}})} placeholder="Ex: 6, 12, 24" />
+                                </div>
+                            </div>
+
+                            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-2 gap-x-6 gap-y-2">
+                                <CalcScaleRadio color="cyan" label="Febre (Maior temp do período)" options={['Afebril (Até 37.7°C)', '37.8 - 38.9°C', '≥ 39.0°C']} values={['Afebril', '37.8 - 38.9°C', '≥ 39.0°C']} value={escalas.bh.febre} onChange={v=>setEscalas({...escalas,bh:{...escalas.bh,febre:v}})}/>
+                                <CalcScaleRadio color="cyan" label="Frequência Respiratória (Taquipneia)" options={['Eupnéico (Até 20 irpm)', '21 - 30 irpm', '> 30 irpm']} values={['Eupnéico', '21 - 30 irpm', '> 30 irpm']} value={escalas.bh.taquipneia} onChange={v=>setEscalas({...escalas,bh:{...escalas.bh,taquipneia:v}})}/>
+                                <CalcScaleRadio color="cyan" label="Sudorese Profusa" options={['Ausente', 'Leve', 'Moderada', 'Intensa']} values={['Ausente', 'Leve', 'Moderada', 'Intensa']} value={escalas.bh.sudorese} onChange={v=>setEscalas({...escalas,bh:{...escalas.bh,sudorese:v}})}/>
+                                <CalcScaleRadio color="cyan" label="Ventilação Mecânica?" options={['Não / Cateter / Máscara', 'Sim (Umidificada)']} values={['Não', 'Sim (Umidificada)']} value={escalas.bh.ventMech} onChange={v=>setEscalas({...escalas,bh:{...escalas.bh,ventMech:v}})}/>
+                            </div>
+                        </div>
+                    )}
+                </div>
+            );
+        };
+
+        const SoicApp = () => {
+            const [activeTab, setActiveTab] = useState('EVOLUCAO');
+            const [activeSection, setActiveSection] = useState('S');
+            const [openScale, setOpenScale] = useState(null);
+            const [searchTerm, setSearchTerm] = useState('');
+            const [copySuccess, setCopySuccess] = useState(false);
+
+            const initialSoicState = {
+                adm: { procedencia: '', acompanhante: '', queixa: '', hpp: '' },
+                subjetivo: '', sv: { pa: '', fc: '', fr: '', temp: '', spo2: '', hgt: '', eva: '' },
+                exame: {}, exameObs: '', terapias: [], vasculares: [], viasAereas: [], sondasDrenos: [], diagnosticos: [],
+                interpretacao: '', condutas: [], obs: '',
+                elims: { vesical: {via:'', aspecto:'', volume:'', ml:''}, intestinal: {via:'', aspecto:'', freq:''} },
+                escalas: {
+                    glasgow: { o:null, v:null, m:null },
+                    braden: { p:null, u:null, a:null, m:null, n:null, f:null },
+                    morse: { h:null, d:null, a:null, t:null, m:null, e:null },
+                    fugulin: { em:null, ox:null, sv:null, mo:null, de:null, al:null, cc:null, el:null, te:null, ic:null, cu:null, tc:null }
+                },
+                alta: { condicoes: '', destino: '', orientacoes: '' }
+            };
+            const [form, setForm] = useState(initialSoicState);
+
+            const glasgowCalc = useMemo(() => {
+                const g=form.escalas.glasgow; if(g.o===null && g.v===null && g.m===null) return {t: 0, r: "Pendente"};
+                const t=(g.o||0)+(g.v||0)+(g.m||0);
+                let r = "Leve / Normal";
+                if(t >= 3 && t <= 8) r = "Grave";
+                else if(t >= 9 && t <= 12) r = "Moderado";
+                return {t, r};
+            }, [form.escalas.glasgow]);
+
+            const bradenCalc = useMemo(() => {
+                const b=form.escalas.braden; if(b.p===null && b.u===null && b.a===null && b.m===null && b.n===null && b.f===null) return {t: 0, r: "Pendente"};
+                const t=(b.p||0)+(b.u||0)+(b.a||0)+(b.m||0)+(b.n||0)+(b.f||0); return {t, r: t>=19?"Sem Risco":t>=15?"Baixo":t>=13?"Moderado":t>=10?"Alto":"Muito Elevado"};
+            }, [form.escalas.braden]);
+
+            const morseCalc = useMemo(() => {
+                const m=form.escalas.morse; if(m.h===null && m.d===null && m.a===null && m.t===null && m.m===null && m.e===null) return {t: 0, r: "Pendente"};
+                const t=(m.h||0)+(m.d||0)+(m.a||0)+(m.t||0)+(m.m||0)+(m.e||0); return {t, r: t>=45?"Elevado":t>=25?"Moderado":"Baixo"};
+            }, [form.escalas.morse]);
+
+            const fugulinCalc = useMemo(() => {
+                const f = form.escalas.fugulin; const vals = Object.values(f); if(vals.every(x => x === null)) return {t: 0, d: "Pendente"};
+                const t = vals.reduce((a,b)=>(a||0)+(b||0),0); return {t, d: t>34?"Intensivos":t>=30?"Semi-Int.":t>=24?"Alta Dep.":t>=18?"Intermediários":"Mínimos"};
+            }, [form.escalas.fugulin]);
+
+            const smartSuggestions = useMemo(() => {
+                const items = [];
+                const add = (tag, text) => {
+                    if (!items.some(i => i.text === text)) items.push({ tag, text });
+                };
+
+                const geral = form.exame['Geral'] || [];
+                const obsLower = (form.exameObs || '').toLowerCase();
+                const diagsLower = (form.diagnosticos || []).join(' ').toLowerCase();
+                const tempVal = parseFloat((form.sv.temp || '').replace(',', '.'));
+                const spo2Val = parseFloat((form.sv.spo2 || '').replace(',', '.'));
+                const fcVal = parseFloat((form.sv.fc || '').replace(',', '.'));
+                const frVal = parseFloat((form.sv.fr || '').replace(',', '.'));
+                const hgtVal = parseFloat((form.sv.hgt || '').replace(',', '.'));
+                const evaVal = parseFloat((form.sv.eva || '').replace(',', '.'));
+
+                if (!isNaN(tempVal) && tempVal >= 37.8) add("Febre", "Monitorar curva térmica rigorosamente, aplicar medidas físicas de resfriamento e administrar antitérmicos conforme prescrição médica.");
+                if (!isNaN(tempVal) && tempVal > 0 && tempVal < 36.0) add("Hipotermia", "Instituir medidas de aquecimento ativo/passivo (mantas térmicas/cobertores) e monitorar temperatura axilar.");
+                if ((!isNaN(spo2Val) && spo2Val > 0 && spo2Val < 94) || (!isNaN(frVal) && frVal > 22)) add("Respiratório", "Monitorar oximetria de pulso contínua, avaliar padrão e esforço respiratório e otimizar oxigenoterapia conforme prescrição.");
+                if (!isNaN(fcVal) && (fcVal > 100 || (fcVal > 0 && fcVal < 55))) add("Hemodinâmica", "Manter monitorização cardíaca contínua, avaliar perfusão periférica e comunicar alterações de ritmo ou frequência à equipe médica.");
+                if ((!isNaN(evaVal) && evaVal > 0) || diagsLower.includes('dor')) add("Dor / Conforto", "Reavaliar escala de dor (EVA) periodicamente, aplicar medidas não farmacológicas de conforto e administrar analgesia conforme prescrição.");
+                if ((!isNaN(hgtVal) && (hgtVal < 70 || hgtVal > 180)) || diagsLower.includes('glicemia')) add("Glicemia", "Realizar controle rigoroso de glicemia capilar conforme protocolo institucional e comunicar variações extremas.");
+
+                if ((glasgowCalc.t > 0 && glasgowCalc.t <= 14) || geral.includes("Interação Reduzida") || geral.includes("Sonolento")) add("Neurológico", "Manter vigilância neurológica rigorosa, avaliando nível de consciência (Glasgow), reatividade pupilar e resposta motora.");
+                if ((bradenCalc.t > 0 && bradenCalc.t <= 18) || geral.includes("Pele Friável") || diagsLower.includes('pressão') || diagsLower.includes('pele')) add("Braden / LPP", "Manter medidas de prevenção de lesão por pressão, incluindo mudanças de decúbito 2/2h conforme tolerância clínica, alívio de proeminências ósseas e hidratação cutânea.");
+                if ((morseCalc.t >= 25) || diagsLower.includes('queda')) add("Morse / Quedas", "Manter medidas de prevenção de quedas (grades elevadas, leito travado e campainha ao alcance) e prevenção de eventos adversos.");
+                if (fugulinCalc.t >= 24) add("Fugulin", "Manter vigilância intensiva de enfermagem, assistência integral nas necessidades humanas básicas e monitorização multiparamétrica.");
+
+                if (geral.includes("Dispnéico") || diagsLower.includes('respirat') || diagsLower.includes('gases')) add("Padrão Resp.", "Avaliar ausculta pulmonar, frequência, ritmo e esforço respiratório, mantendo cabeceira elevada.");
+                if (geral.includes("Edema Periférico") || obsLower.includes("edema")) add("Edema / BH", "Avaliar evolução de edema periférico, perfusão tissular distal e realizar controle rigoroso do balanço hídrico.");
+                if (geral.includes("Pele Friável") || obsLower.includes("lesão") || obsLower.includes("lesao") || obsLower.includes("hematoma") || obsLower.includes("ferida") || obsLower.includes("úlcera") || obsLower.includes("ulcera")) add("Pele / Lesões", "Avaliar e monitorar lesões cutâneas/hematomas quanto à extensão, aspecto, exsudato e sinais de infecção, realizando proteção local e evitando fricção ou trauma.");
+                if (obsLower.includes("rabdomi") || obsLower.includes("compartimental") || obsLower.includes("mialgia")) add("Vigilância Muscular", "Observar sinais de síndrome compartimental (dor desproporcional, aumento de tensão muscular e alterações neurovasculares) e monitorar alterações eletrolíticas/ECG.");
+                if (geral.includes("Abdome Flácido") || obsLower.includes("abdome") || obsLower.includes("globoso") || obsLower.includes("distendido")) add("Gastrointestinal", "Avaliar distensão e perímetro abdominal, ruídos hidroaéreos, aceitação alimentar e padrão de eliminação intestinal.");
+
+                if ((form.terapias || []).includes("Em hemotransfusão (CHAD)")) add("Hemotransfusão", "Acompanhar hemotransfusão conforme prescrição médica, monitorando sinais vitais e possíveis manifestações de reação transfusional.");
+                if ((form.terapias || []).includes("Em uso de DVA")) add("DVA", "Monitorar infusão contínua de drogas vasoativas (DVA) em bomba de infusão, avaliando pressão arterial, frequência cardíaca e perfusão periférica.");
+                if ((form.terapias || []).includes("Sedação contínua")) add("Sedação", "Avaliar nível de sedação (escala RASS), reflexos protetores de via aérea e realizar cuidados oculares.");
+                if ((form.terapias || []).includes("Dieta enteral contínua") || (form.sondasDrenos || []).some(s => (s.tipo || '').toUpperCase().includes("SNE"))) add("Dieta Enteral", "Manter dieta enteral conforme prescrição em bomba de infusão com cabeceira elevada (30° a 45°), observando tolerância gastrointestinal e glicemia capilar.");
+                if ((form.terapias || []).includes("Hidratação venosa contínua")) add("Hidratação", "Administrar hidratação venosa conforme prescrição médica, monitorando resposta clínica e balanço hídrico.");
+
+                (form.vasculares || []).forEach(v => {
+                    const tUp = (v.tipo || '').toUpperCase();
+                    if (tUp.includes("CVC") || tUp.includes("PICC") || tUp.includes("PAI")) add("CVC / Invasivo", `Manter cuidados com ${v.tipo}${v.sitio ? ' em ' + v.sitio : ''}, avaliando sítio de inserção, integridade do curativo estéril, conexões e permeabilidade dos lúmens.`);
+                    else add("Acesso Venoso", `Avaliar condições do acesso venoso (${v.tipo}${v.sitio ? ' em ' + v.sitio : ''}), observando fixação, permeabilidade e sinais flogísticos.`);
+                });
+
+                (form.viasAereas || []).forEach(va => {
+                    const vaUp = (va.tipo || '').toUpperCase();
+                    if (vaUp.includes("TQT") || vaUp.includes("TOT") || vaUp.includes("VMI")) add("VMI / Via Aérea", `Manter vigilância da adaptação à ventilação mecânica e cuidados com ${va.tipo}, incluindo checagem de fixação, pressão de cuff e aspiração conforme necessidade.`);
+                    else add("Oxigenoterapia", `Manter cuidados e umidificação com dispositivo de oxigenoterapia (${va.tipo}), avaliando integridade cutânea local.`);
+                });
+
+                (form.sondasDrenos || []).forEach(sd => {
+                    if (!(sd.tipo || '').toUpperCase().includes("SNE")) add("Drenos / Sondas", `Manter cuidados com ${sd.tipo}, observando permeabilidade, fixação, aspecto e volume drenado.`);
+                });
+
+                if (form.elims.vesical.via === 'SVD' || form.elims.vesical.via === 'SVA' || form.elims.vesical.via === 'Urostomia') add("Sonda Vesical", `Manter cuidados com dispositivo urinário (${form.elims.vesical.via}), garantindo fixação adequada, sistema fechado abaixo do nível da bexiga e higiene íntima rigorosa.`);
+                if (form.elims.vesical.volume || form.elims.vesical.ml || ['Concentrado', 'Colúrico', 'Hematúrico', 'Piúrico'].includes(form.elims.vesical.aspecto)) add("Diurese / BH", "Realizar controle rigoroso da diurese e do balanço hídrico, observando características da urina, alterações de coloração e redução do débito urinário.");
+                if (['Líquida/Diarreia', 'Melena', 'Enterorragia'].includes(form.elims.intestinal.aspecto) || form.elims.intestinal.via === 'Fralda') add("Intestinal / Pele", "Monitorar frequência e aspecto das evacuações, realizando higiene íntima pronta e proteção da pele perianal.");
+                if ((form.elims.intestinal.freq || '').includes('Ausente')) add("Eliminação Int.", "Acompanhar padrão de eliminação intestinal, ruídos hidroaéreos e distensão abdominal.");
+
+                return items;
+            }, [form, glasgowCalc, bradenCalc, morseCalc, fugulinCalc]);
+
+            const condutasGeraisList = [
+                "Manter monitorização hemodinâmica, respiratória e neurológica contínua.",
+                "Manter medidas de prevenção de infecções relacionadas à assistência à saúde (IRAS).",
+                "Monitorar temperatura corporal e sinais sugestivos de infecção.",
+                "Manter medidas de segurança do paciente e prevenção de quedas e eventos adversos.",
+                "Comunicar prontamente alterações clínicas, intercorrências e resultados laboratoriais críticos à equipe médica e multiprofissional."
+            ];
+
+            const applyAllSuggestions = () => {
+                setForm(prev => ({
+                    ...prev,
+                    condutas: Array.from(new Set([...prev.condutas, ...smartSuggestions.map(s => s.text)]))
+                }));
+            };
+
+            const toggleElim = (tipo, campo, val) => {
+                setForm(prev => ({ ...prev, elims: { ...prev.elims, [tipo]: { ...prev.elims[tipo], [campo]: prev.elims[tipo][campo] === val ? '' : val } } }));
+            };
+
+            const updateMorse = (campo, val) => {
+                setForm(prev => ({ ...prev, escalas: { ...prev.escalas, morse: { ...prev.escalas.morse, [campo]: val } } }));
+            };
+
+            const generateText = () => {
+                if (activeTab === 'ADMISSAO') {
+                    let admText = `ADMISSÃO ENFERMAGEM - HACO\n----------------------------------\n[HISTÓRICO]\nProcedência: ${form.adm.procedencia||'--'}\nAcompanhante: ${form.adm.acompanhante||'--'}\nQueixa Principal: ${form.adm.queixa||'--'}\nHPP e Alergias: ${form.adm.hpp||'--'}`;
+                    const svParts = [];
+                    if (form.sv.pa) svParts.push(`PA: ${form.sv.pa}`);
+                    if (form.sv.fc) svParts.push(`FC: ${form.sv.fc}`);
+                    if (form.sv.fr) svParts.push(`FR: ${form.sv.fr}`);
+                    if (form.sv.temp) svParts.push(`T: ${form.sv.temp}`);
+                    if (form.sv.spo2) svParts.push(`Sat: ${form.sv.spo2}%`);
+                    if (form.sv.hgt) svParts.push(`HGT: ${form.sv.hgt}`);
+                    if (form.sv.eva) svParts.push(`Dor (EVA): ${form.sv.eva}`);
+                    if (svParts.length > 0) admText += `\n\n[SINAIS VITAIS ENTRADA]\n${svParts.join(' | ')}`;
+                    return admText + `\n----------------------------------\n[Resolução 736/2024 - GT SAE HACO]`;
+                }
+                if (activeTab === 'ALTA') return `ALTA DE ENFERMAGEM - HACO\n----------------------------------\n- Condições de Alta: ${form.alta.condicoes||'--'}\n- Destino da Alta: ${form.alta.destino||'--'}\n- Orientações Fornecidas: ${form.alta.orientacoes||'--'}\n----------------------------------\nPaciente ciente.`;
+
+                let text = `S: ${form.subjetivo || 'Paciente sem queixas no período.'}\n\n`;
+                text += `O: `;
+
+                const svParts = [];
+                if (form.sv.pa) svParts.push(`PA: ${form.sv.pa}`);
+                if (form.sv.fc) svParts.push(`FC: ${form.sv.fc}`);
+                if (form.sv.fr) svParts.push(`FR: ${form.sv.fr}`);
+                if (form.sv.temp) svParts.push(`T: ${form.sv.temp}`);
+                if (form.sv.spo2) svParts.push(`Sat: ${form.sv.spo2}%`);
+                if (form.sv.hgt) svParts.push(`HGT: ${form.sv.hgt}`);
+                if (form.sv.eva) svParts.push(`EVA: ${form.sv.eva}`);
+
+                let oBlocks = [];
+                if (svParts.length > 0) oBlocks.push(`[SINAIS VITAIS]\n${svParts.join(' | ')}`);
+
+                const scaleLines = [];
+                if (glasgowCalc.t > 0) scaleLines.push(`- Glasgow: ${glasgowCalc.t} (${glasgowCalc.r})`);
+                if (bradenCalc.t > 0) scaleLines.push(`- Braden: ${bradenCalc.t} (${bradenCalc.r})`);
+                if (morseCalc.t > 0) scaleLines.push(`- Morse: ${morseCalc.t} (${morseCalc.r})`);
+                if (fugulinCalc.t > 0) scaleLines.push(`- Fugulin: ${fugulinCalc.t} (${fugulinCalc.d})`);
+                if (scaleLines.length > 0) oBlocks.push(`[ESCALAS TÉCNICAS]\n${scaleLines.join('\n')}`);
+
+                let exameLines = [];
+                Object.entries(form.exame).forEach(([cat, vals]) => { if (vals.length > 0) exameLines.push(`- ${cat}: ${vals.join(', ')}`); });
+                if (form.exameObs && form.exameObs.trim()) exameLines.push(`- Achados Clínicos: ${form.exameObs.trim()}`);
+                if (form.terapias.length > 0) exameLines.push(`- Terapias / Infusões: ${form.terapias.join(', ')}`);
+                if (exameLines.length > 0) oBlocks.push(exameLines.join('\n'));
+
+                const hasVesical = form.elims.vesical.via || form.elims.vesical.aspecto || form.elims.vesical.volume || form.elims.vesical.ml;
+                const hasIntestinal = form.elims.intestinal.via || form.elims.intestinal.aspecto || form.elims.intestinal.freq;
+                if (hasVesical || hasIntestinal) {
+                    let elimLines = [`[ELIMINAÇÕES FISIOLÓGICAS]`];
+                    if (hasVesical) {
+                        const vParts = [];
+                        if (form.elims.vesical.via) vParts.push(form.elims.vesical.via);
+                        if (form.elims.vesical.aspecto) vParts.push(`Aspecto: ${form.elims.vesical.aspecto}`);
+                        if (form.elims.vesical.volume || form.elims.vesical.ml) vParts.push(`Vol: ${[form.elims.vesical.volume, form.elims.vesical.ml ? `(${form.elims.vesical.ml})` : ''].filter(Boolean).join(' ')}`);
+                        elimLines.push(`- Vesical: ${vParts.join(' | ')}`);
+                    }
+                    if (hasIntestinal) {
+                        const iParts = [];
+                        if (form.elims.intestinal.via) iParts.push(form.elims.intestinal.via);
+                        if (form.elims.intestinal.aspecto) iParts.push(`Aspecto: ${form.elims.intestinal.aspecto}`);
+                        if (form.elims.intestinal.freq) iParts.push(`Freq: ${form.elims.intestinal.freq}`);
+                        elimLines.push(`- Intestinal: ${iParts.join(' | ')}`);
+                    }
+                    oBlocks.push(elimLines.join('\n'));
+                }
+
+                if (form.vasculares.length > 0 || form.viasAereas.length > 0 || form.sondasDrenos.length > 0) {
+                    let invLines = [`[INVASIVOS E DRENOS]`];
+                    form.vasculares.forEach(v => invLines.push(`- Acesso: ${v.tipo}${v.sitio ? ' em ' + v.sitio : ''}${v.obs ? ' (' + v.obs + ')' : ''}`));
+                    form.viasAereas.forEach(va => invLines.push(`- Via Aérea: ${va.tipo}${va.fixacao ? ' (Fixação: ' + va.fixacao + 'cm)' : ''}`));
+                    form.sondasDrenos.forEach(e => invLines.push(`- Dreno/Sonda: ${e.tipo}${e.aspecto ? ' | Asp: ' + e.aspecto : ''}${e.debito ? ' | Débito: ' + e.debito + 'ml' : ''}`));
+                    oBlocks.push(invLines.join('\n'));
+                }
+
+                text += (oBlocks.length > 0 ? oBlocks.join('\n\n') : 'Sem alterações objetivas registradas.') + '\n\n';
+                text += `I: [NANDA-I]\n`;
+                if (form.diagnosticos.length > 0) form.diagnosticos.forEach(d => text += `- ${d}\n`);
+                else text += `- Sem novos diagnósticos prioritários.\n`;
+                text += `Raciocínio Clínico: ${form.interpretacao || 'Manutenção do quadro atual.'}\n\n`;
+
+                text += `C: [PLANO DE CUIDADOS E CONDUTAS]\n`;
+                if (form.condutas.length > 0) form.condutas.forEach(c => text += `     ${c}\n`);
+                else text += `     Manter cuidados de enfermagem de rotina e vigilância clínica.\n`;
+                if (form.obs && form.obs.trim()) text += `     ${form.obs.trim()}\n`;
+                return text + `\n[Resolução COFEN 736/2024 - GT SAE HACO]`;
+            };
+
+            const copyAghuse = () => { navigator.clipboard.writeText(generateText()); setCopySuccess(true); setTimeout(()=>setCopySuccess(false), 2000); };
+            const toggleExame = (cat, val) => { const c = form.exame[cat]||[]; setForm({...form, exame: {...form.exame, [cat]: c.includes(val)?c.filter(x=>x!==val):[...c, val]}}); };
+            const toggleTerapia = (val) => { setForm(p => ({...p, terapias: p.terapias.includes(val) ? p.terapias.filter(x=>x!==val) : [...p.terapias, val]})); };
+            const appendSubjetivo = (frase) => { setForm(p => ({...p, subjetivo: p.subjetivo ? `${p.subjetivo} ${frase}` : frase})); };
+
+            return (
+                <div className="flex flex-col lg:flex-row h-full gap-6 animate-fade">
+                    <div className="flex-1 bg-slate-900 border border-slate-800 rounded-xl flex flex-col overflow-hidden">
+                        <div className="bg-slate-800 p-3 border-b border-slate-700 flex justify-between items-center overflow-x-auto no-scrollbar">
+                            <div className="flex gap-2">
+                                <button type="button" onClick={()=>setActiveTab('ADMISSAO')} className={`px-4 py-2 rounded-lg text-[10px] font-bold uppercase transition-colors ${activeTab==='ADMISSAO'?'bg-blue-600 text-white':'text-slate-400 hover:bg-slate-700'}`}>Admissão</button>
+                                <button type="button" onClick={()=>setActiveTab('EVOLUCAO')} className={`px-4 py-2 rounded-lg text-[10px] font-bold uppercase transition-colors ${activeTab==='EVOLUCAO'?'bg-emerald-600 text-white':'text-slate-400 hover:bg-slate-700'}`}>Evolução (SOIC)</button>
+                                <button type="button" onClick={()=>setActiveTab('ALTA')} className={`px-4 py-2 rounded-lg text-[10px] font-bold uppercase transition-colors ${activeTab==='ALTA'?'bg-red-600 text-white':'text-slate-400 hover:bg-slate-700'}`}>Alta</button>
+                            </div>
+                            <button type="button" onClick={()=> {if(window.confirm("Limpar dados do prontuário atual?")) setForm(initialSoicState);}} className="px-4 py-2 rounded-lg text-[10px] font-bold uppercase transition-colors bg-slate-700 text-slate-300 hover:bg-red-600 hover:text-white flex items-center gap-2">
+                                <Icons.Trash size={14}/> Limpar
+                            </button>
+                        </div>
+
+                        <div className="flex-1 overflow-y-auto p-4 md:p-6 custom-scrollbar">
+                            {activeTab === 'ADMISSAO' && (
+                                <div className="space-y-6">
+                                    <div className="space-y-4">
+                                        <InputField label="Procedência" value={form.adm.procedencia} onChange={v=>setForm({...form, adm:{...form.adm, procedencia:v}})}/>
+                                        <InputField label="Acompanhante" value={form.adm.acompanhante} onChange={v=>setForm({...form, adm:{...form.adm, acompanhante:v}})}/>
+                                        <TextAreaField label="Queixa Principal / Motivo da Internação" value={form.adm.queixa} onChange={v=>setForm({...form, adm:{...form.adm, queixa:v}})} h="h-24"/>
+                                        <TextAreaField label="História Pregressa (HPP) e Alergias" value={form.adm.hpp} onChange={v=>setForm({...form, adm:{...form.adm, hpp:v}})} h="h-32"/>
+                                    </div>
+                                    <div className="bg-slate-800 p-4 rounded-xl border border-slate-700">
+                                        <div className="text-[10px] font-bold uppercase text-slate-400 mb-3">Sinais Vitais de Entrada</div>
+                                        <div className="grid grid-cols-4 md:grid-cols-7 gap-2">
+                                            {['pa','fc','fr','temp','spo2','hgt','eva'].map(v=><div key={v} className="bg-slate-900 p-2 rounded-lg border border-slate-700"><div className="text-[8px] font-bold uppercase text-slate-500 mb-1">{v==='eva'?'Dor':v}</div><input className="w-full bg-transparent text-sm font-bold text-white outline-none" value={form.sv[v]} onChange={e=>setForm({...form,sv:{...form.sv,[v]:e.target.value}})} placeholder="-"/></div>)}
+                                        </div>
+                                    </div>
+                                </div>
+                            )}
+
+                            {activeTab === 'ALTA' && (
+                                <div className="space-y-6">
+                                    <TextAreaField label="Condições de Alta" value={form.alta.condicoes} onChange={v=>setForm({...form, alta:{...form.alta, condicoes:v}})} h="h-32"/>
+                                    <InputField label="Destino da Alta (Casa, Transferência, Óbito)" placeholder="Ex: Casa, UTI, CTI..." value={form.alta.destino} onChange={v=>setForm({...form, alta:{...form.alta, destino:v}})}/>
+                                    <TextAreaField label="Orientações Fornecidas e Prescrições" value={form.alta.orientacoes} onChange={v=>setForm({...form, alta:{...form.alta, orientacoes:v}})} h="h-48"/>
+                                </div>
+                            )}
+
+                            {activeTab === 'EVOLUCAO' && (
+                                <div className="space-y-6">
+                                    <div className="flex gap-2 bg-slate-800 p-2 rounded-xl border border-slate-700 overflow-x-auto no-scrollbar">
+                                        {[
+                                            {id: 'S', label: 'Subjetivo (S)'},
+                                            {id: 'O', label: 'Objetivo (O)'},
+                                            {id: 'I', label: 'Diag. NANDA (I)'},
+                                            {id: 'C', label: `Conduta (C)${smartSuggestions.length > 0 ? ` • ${smartSuggestions.length}` : ''}`}
+                                        ].map(s=><button key={s.id} type="button" onClick={()=>setActiveSection(s.id)} className={`flex-1 min-w-[115px] py-2.5 rounded-lg text-[11px] font-black transition-all ${activeSection===s.id?'bg-emerald-600 text-white shadow-md':'text-slate-400 hover:bg-slate-700/50 hover:text-slate-300'}`}>{s.label}</button>)}
+                                    </div>
+
+                                    {activeSection === 'S' && (
+                                        <div className="space-y-4">
+                                            <div className="bg-slate-800 p-4 rounded-xl border border-slate-700">
+                                                <div className="text-[10px] font-bold uppercase text-emerald-400 mb-3">Inserção Rápida (Subjetivo)</div>
+                                                <div className="flex flex-wrap gap-2">
+                                                    {[
+                                                        "Paciente sem queixas no período.",
+                                                        "Refere melhora do quadro álgico.",
+                                                        "Apresenta interação reduzida, limitando a obtenção de informações subjetivas.",
+                                                        "Paciente sob sedação / VMI, impossibilitado de verbalizar queixas."
+                                                    ].map(f => (
+                                                        <button key={f} type="button" onClick={() => appendSubjetivo(f)} className="px-3 py-2 rounded-lg text-[10px] font-bold bg-slate-900 border border-slate-700 text-slate-300 hover:border-emerald-500 hover:text-white transition-colors text-left">
+                                                            + {f}
+                                                        </button>
+                                                    ))}
+                                                </div>
+                                            </div>
+                                            <TextAreaField label="Relato Subjetivo / Queixas" h="h-48" value={form.subjetivo} onChange={v=>setForm({...form, subjetivo:v})} placeholder="Clique nas opções acima ou digite as queixas relatadas..." />
+                                        </div>
+                                    )}
+
+                                    {activeSection === 'O' && (
+                                        <div className="space-y-6">
+                                            <div className="grid grid-cols-4 lg:grid-cols-7 gap-2">
+                                                {['pa','fc','fr','temp','spo2','hgt','eva'].map(v=><div key={v} className="bg-slate-800 p-3 rounded-xl border border-slate-700"><div className="text-[9px] font-bold uppercase text-slate-500 mb-1">{v==='eva'?'Dor':v}</div><input className="w-full bg-transparent text-sm font-bold text-white outline-none" value={form.sv[v]} onChange={e=>setForm({...form,sv:{...form.sv,[v]:e.target.value}})} placeholder="-"/></div>)}
+                                            </div>
+
+                                            <div className="bg-slate-800 p-4 md:p-5 rounded-xl border border-slate-700">
+                                                <div className="text-[10px] font-bold uppercase text-blue-400 mb-3">Avaliação de Escalas Técnicas</div>
+                                                <div className="flex gap-2 overflow-x-auto no-scrollbar mb-4">
+                                                    <button type="button" onClick={()=>setOpenScale(openScale==='glasgow'?null:'glasgow')} className={`px-4 py-2.5 rounded-lg text-xs font-bold transition-all ${openScale==='glasgow'?'bg-orange-600 text-white shadow-md':'bg-slate-900 border border-slate-700 text-slate-400 hover:bg-slate-800'}`}>Glasgow: {glasgowCalc.t > 0 ? glasgowCalc.t : '-'}</button>
+                                                    <button type="button" onClick={()=>setOpenScale(openScale==='braden'?null:'braden')} className={`px-4 py-2.5 rounded-lg text-xs font-bold transition-all ${openScale==='braden'?'bg-blue-600 text-white shadow-md':'bg-slate-900 border border-slate-700 text-slate-400 hover:bg-slate-800'}`}>Braden: {bradenCalc.t > 0 ? bradenCalc.t : '-'}</button>
+                                                    <button type="button" onClick={()=>setOpenScale(openScale==='morse'?null:'morse')} className={`px-4 py-2.5 rounded-lg text-xs font-bold transition-all ${openScale==='morse'?'bg-purple-600 text-white shadow-md':'bg-slate-900 border border-slate-700 text-slate-400 hover:bg-slate-800'}`}>Morse: {morseCalc.t > 0 ? morseCalc.t : '-'}</button>
+                                                    <button type="button" onClick={()=>setOpenScale(openScale==='fugulin'?null:'fugulin')} className={`px-4 py-2.5 rounded-lg text-xs font-bold transition-all ${openScale==='fugulin'?'bg-emerald-600 text-white shadow-md':'bg-slate-900 border border-slate-700 text-slate-400 hover:bg-slate-800'}`}>Fugulin: {fugulinCalc.t > 0 ? fugulinCalc.t : '-'}</button>
+                                                </div>
+
+                                                {openScale === 'glasgow' && <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 pt-4 border-t border-slate-700 animate-fade"><CalcScaleRadio color="orange" label={titlesGlasgow.o} options={glasgowFull.o} values={[4,3,2,1]} value={form.escalas.glasgow.o} onChange={v=>setForm({...form,escalas:{...form.escalas,glasgow:{...form.escalas.glasgow,o:v}}})}/> <CalcScaleRadio color="orange" label={titlesGlasgow.v} options={glasgowFull.v} values={[5,4,3,2,1]} value={form.escalas.glasgow.v} onChange={v=>setForm({...form,escalas:{...form.escalas,glasgow:{...form.escalas.glasgow,v:v}}})}/> <CalcScaleRadio color="orange" label={titlesGlasgow.m} options={glasgowFull.m} values={[6,5,4,3,2,1]} value={form.escalas.glasgow.m} onChange={v=>setForm({...form,escalas:{...form.escalas,glasgow:{...form.escalas.glasgow,m:v}}})}/></div>}
+                                                {openScale === 'braden' && <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 pt-4 border-t border-slate-700 animate-fade">{Object.entries(bradenFull).map(([k,opts])=><CalcScaleRadio key={k} color="blue" label={titlesBraden[k]} options={opts} value={form.escalas.braden[k]} onChange={v=>setForm({...form,escalas:{...form.escalas,braden:{...form.escalas.braden,[k]:v}}})}/>)}</div>}
+                                                {openScale === 'morse' && <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 pt-4 border-t border-slate-700 animate-fade"><CalcScaleRadio color="purple" label="Histórico de Quedas" options={morseFull.h} values={[0,25]} value={form.escalas.morse.h} onChange={v=>updateMorse('h',v)}/> <CalcScaleRadio color="purple" label="Diagnóstico Secundário" options={morseFull.d} values={[0,15]} value={form.escalas.morse.d} onChange={v=>updateMorse('d',v)}/> <CalcScaleRadio color="purple" label="Auxílio na Deambulação" options={morseFull.a} values={[0,15,30]} value={form.escalas.morse.a} onChange={v=>updateMorse('a',v)}/> <CalcScaleRadio color="purple" label="Terapia Endovenosa" options={morseFull.t} values={[0,20]} value={form.escalas.morse.t} onChange={v=>updateMorse('t',v)}/> <CalcScaleRadio color="purple" label="Marcha" options={morseFull.m} values={[0,10,20]} value={form.escalas.morse.m} onChange={v=>updateMorse('m',v)}/> <CalcScaleRadio color="purple" label="Estado Mental" options={morseFull.e} values={[0,15]} value={form.escalas.morse.e} onChange={v=>updateMorse('e',v)}/></div>}
+                                                {openScale === 'fugulin' && <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 pt-4 border-t border-slate-700 animate-fade">{Object.entries(fugulinFull).map(([k,opts])=><CalcScaleRadio key={k} color="emerald" label={titlesFugulin[k]} options={opts} value={form.escalas.fugulin[k]} onChange={v=>setForm({...form,escalas:{...form.escalas,fugulin:{...form.escalas.fugulin,[k]:v}}})}/>)}</div>}
+                                            </div>
+
+                                            <div className="bg-slate-800 p-5 rounded-xl border border-slate-700 space-y-4">
+                                                <div className="text-[10px] font-bold uppercase text-blue-400">Exame Físico Rápido</div>
+                                                <div className="flex flex-wrap gap-2">{["LOTE", "Interação Reduzida", "Sonolento", "Eupnéico", "Dispnéico", "MV+ sem RA", "BRNF", "Hemodinamicamente Estável", "Extremidades Aquecidas", "Pele Íntegra", "Pele Friável", "Descorado", "Edema Periférico", "Abdome Flácido", "Pupilas Isocóricas"].map(o=><button key={o} type="button" onClick={()=>toggleExame('Geral',o)} className={`px-3 py-2 rounded-lg text-[10px] font-bold border transition-colors ${form.exame['Geral']?.includes(o)?'bg-emerald-600 border-emerald-500 text-white shadow-md':'bg-slate-900 border-slate-700 text-slate-300 hover:border-slate-500 hover:bg-slate-800'}`}>{o}</button>)}</div>
+                                                <div className="pt-2">
+                                                    <InputField label="Complemento / Achados Específicos do Exame Físico" placeholder="Ex: Edema 1+/4+ em MMSS, hematoma palpebral à esquerda, lesão superficial em MID..." value={form.exameObs} onChange={v=>setForm({...form, exameObs:v})}/>
+                                                </div>
+                                                <div className="pt-2 border-t border-slate-700/60">
+                                                    <div className="text-[9px] font-bold uppercase text-slate-500 mb-2">Terapias e Infusões em Curso</div>
+                                                    <div className="flex flex-wrap gap-2">{["Sem uso de DVAs", "Em uso de DVA", "Sem sedação no momento", "Sedação contínua", "Dieta enteral contínua", "Dieta zero", "Em hemotransfusão (CHAD)", "Hidratação venosa contínua"].map(t=><button key={t} type="button" onClick={()=>toggleTerapia(t)} className={`px-3 py-1.5 rounded-lg text-[10px] font-bold border transition-colors ${form.terapias.includes(t)?'bg-blue-600 border-blue-500 text-white shadow-md':'bg-slate-900 border-slate-700 text-slate-400 hover:border-slate-500 hover:bg-slate-800'}`}>{t}</button>)}</div>
+                                                </div>
+                                            </div>
+
+                                            <div className="bg-slate-800 p-5 rounded-xl border border-slate-700">
+                                                <div className="text-[10px] font-bold uppercase text-blue-400 mb-4">Eliminações Fisiológicas</div>
+                                                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                                                    <div className="bg-slate-900 p-4 rounded-lg border border-slate-700">
+                                                        <h4 className="text-[10px] font-black text-slate-500 uppercase mb-3 border-b border-slate-800 pb-2">Vesical</h4>
+                                                        <ElimButtonGroup label="Via de Eliminação" currentVal={form.elims.vesical.via} onSelect={o => toggleElim('vesical', 'via', o)} options={['Espontânea', 'Fralda', 'SVD', 'SVA', 'Urostomia']} />
+                                                        <ElimButtonGroup label="Aspecto" currentVal={form.elims.vesical.aspecto} onSelect={o => toggleElim('vesical', 'aspecto', o)} options={['Claro/Límpido', 'Concentrado', 'Colúrico', 'Hematúrico', 'Piúrico']} />
+                                                        <ElimButtonGroup label="Volume/Débito" currentVal={form.elims.vesical.volume} onSelect={o => toggleElim('vesical', 'volume', o)} options={['Presente (Normal)', 'Anúria', 'Oligúria', 'Poliúria']} />
+                                                        <div className="flex items-center gap-2 mt-2">
+                                                            <input className="w-28 bg-slate-800 border border-slate-700 rounded-md px-2 py-1.5 text-xs text-white outline-none focus:border-blue-500 text-center transition-colors" placeholder="Ex: 650ml/12h" value={form.elims.vesical.ml} onChange={e=>setForm({...form, elims:{...form.elims, vesical:{...form.elims.vesical, ml: e.target.value}}})} />
+                                                            <span className="text-[10px] text-slate-500 font-bold uppercase">Volume Exato (Opcional)</span>
+                                                        </div>
+                                                    </div>
+                                                    <div className="bg-slate-900 p-4 rounded-lg border border-slate-700">
+                                                        <h4 className="text-[10px] font-black text-slate-500 uppercase mb-3 border-b border-slate-800 pb-2">Intestinal</h4>
+                                                        <ElimButtonGroup label="Via de Eliminação" currentVal={form.elims.intestinal.via} onSelect={o => toggleElim('intestinal', 'via', o)} options={['Espontânea', 'Fralda', 'Ostomia']} />
+                                                        <ElimButtonGroup label="Aspecto" currentVal={form.elims.intestinal.aspecto} onSelect={o => toggleElim('intestinal', 'aspecto', o)} options={['Sólida/Normal', 'Pastosa', 'Líquida/Diarreia', 'Melena', 'Acolia', 'Enterorragia']} />
+                                                        <ElimButtonGroup label="Frequência" currentVal={form.elims.intestinal.freq} onSelect={o => toggleElim('intestinal', 'freq', o)} options={['Presente (Hoje)', 'Ausente (1 dia)', 'Ausente (2 dias)', 'Ausente (3+ dias)']} />
+                                                    </div>
+                                                </div>
+                                            </div>
+
+                                            <div className="bg-slate-800 p-5 rounded-xl border border-slate-700">
+                                                <div className="text-[10px] font-bold uppercase text-blue-400 mb-4">Invasivos, Sondas e Drenos</div>
+                                                <div className="flex flex-wrap gap-2 mb-6">
+                                                    <button type="button" onClick={()=>setForm({...form, vasculares:[...form.vasculares,{id:Date.now(),tipo:'AVP',sitio:'MSD',obs:'Pérvio, sem sinais flogísticos'}]})} className="bg-slate-900 border border-slate-700 hover:border-blue-500 hover:bg-slate-800 px-3 py-2 rounded-lg text-[10px] font-bold text-slate-300 transition-colors">+ AVP</button>
+                                                    <button type="button" onClick={()=>setForm({...form, vasculares:[...form.vasculares,{id:Date.now(),tipo:'CVC Triplo Lúmen',sitio:'VJI Direita',obs:'Curativo limpo e seco, sem sinais flogísticos'}]})} className="bg-slate-900 border border-slate-700 hover:border-blue-500 hover:bg-slate-800 px-3 py-2 rounded-lg text-[10px] font-bold text-slate-300 transition-colors">+ CVC</button>
+                                                    <button type="button" onClick={()=>setForm({...form, viasAereas:[...form.viasAereas,{id:Date.now(),tipo:'TQT em VMI (Modo Suporte)',fixacao:'',cuff:'',secrecao:''}]})} className="bg-slate-900 border border-slate-700 hover:border-blue-500 hover:bg-slate-800 px-3 py-2 rounded-lg text-[10px] font-bold text-slate-300 transition-colors">+ TQT / VMI</button>
+                                                    <button type="button" onClick={()=>setForm({...form, viasAereas:[...form.viasAereas,{id:Date.now(),tipo:'TOT em VMI',fixacao:'22',cuff:'',secrecao:''}]})} className="bg-slate-900 border border-slate-700 hover:border-blue-500 hover:bg-slate-800 px-3 py-2 rounded-lg text-[10px] font-bold text-slate-300 transition-colors">+ TOT / VMI</button>
+                                                    <button type="button" onClick={()=>setForm({...form, sondasDrenos:[...form.sondasDrenos,{id:Date.now(),tipo:'SNE (Dieta contínua)',debito:'',aspecto:'Pérvia, bem fixada'}]})} className="bg-slate-900 border border-slate-700 hover:border-blue-500 hover:bg-slate-800 px-3 py-2 rounded-lg text-[10px] font-bold text-slate-300 transition-colors">+ SNE</button>
+                                                    <button type="button" onClick={()=>setForm({...form, sondasDrenos:[...form.sondasDrenos,{id:Date.now(),tipo:'Dreno',debito:'',aspecto:'Seroso'}]})} className="bg-slate-900 border border-slate-700 hover:border-blue-500 hover:bg-slate-800 px-3 py-2 rounded-lg text-[10px] font-bold text-slate-300 transition-colors">+ Dreno</button>
+                                                </div>
+
+                                                <div className="space-y-3">
+                                                    {form.vasculares.map(v=><div key={v.id} className="flex flex-col sm:flex-row gap-2"><input className="flex-1 bg-slate-900 border border-slate-700 rounded-lg p-3 text-xs text-white outline-none focus:border-blue-500 transition-colors" value={v.tipo} onChange={e=>setForm({...form,vasculares:form.vasculares.map(x=>x.id===v.id?{...x,tipo:e.target.value}:x)})} placeholder="Acesso (ex: AVP / CVC)"/><input className="flex-1 bg-slate-900 border border-slate-700 rounded-lg p-3 text-xs text-white outline-none focus:border-blue-500 transition-colors" value={v.sitio} onChange={e=>setForm({...form,vasculares:form.vasculares.map(x=>x.id===v.id?{...x,sitio:e.target.value}:x)})} placeholder="Sítio (ex: MSD / VJI D)"/><input className="flex-1 bg-slate-900 border border-slate-700 rounded-lg p-3 text-xs text-white outline-none focus:border-blue-500 transition-colors" value={v.obs} onChange={e=>setForm({...form,vasculares:form.vasculares.map(x=>x.id===v.id?{...x,obs:e.target.value}:x)})} placeholder="Obs (Limpo/Pérvio)"/><button type="button" onClick={()=>setForm({...form,vasculares:form.vasculares.filter(x=>x.id!==v.id)})} className="p-3 text-slate-500 hover:text-red-500 hover:bg-slate-900 rounded-lg transition-colors self-end sm:self-auto"><Icons.Trash size={16}/></button></div>)}
+                                                    {form.viasAereas.map(v=><div key={v.id} className="flex gap-2"><input className="flex-1 bg-slate-900 border border-slate-700 rounded-lg p-3 text-xs text-white outline-none focus:border-blue-500 transition-colors" value={v.tipo} onChange={e=>setForm({...form,viasAereas:form.viasAereas.map(x=>x.id===v.id?{...x,tipo:e.target.value}:x)})} placeholder="Via Aérea"/><input className="w-24 bg-slate-900 border border-slate-700 rounded-lg p-3 text-xs text-white outline-none focus:border-blue-500 text-center transition-colors" value={v.fixacao} onChange={e=>setForm({...form,viasAereas:form.viasAereas.map(x=>x.id===v.id?{...x,fixacao:e.target.value}:x)})} placeholder="Fixação(cm)"/><button type="button" onClick={()=>setForm({...form,viasAereas:form.viasAereas.filter(x=>x.id!==v.id)})} className="p-3 text-slate-500 hover:text-red-500 hover:bg-slate-900 rounded-lg transition-colors"><Icons.Trash size={16}/></button></div>)}
+                                                    {form.sondasDrenos.map(v=><div key={v.id} className="flex flex-col sm:flex-row gap-2"><input className="flex-1 bg-slate-900 border border-slate-700 rounded-lg p-3 text-xs text-white outline-none focus:border-blue-500 transition-colors" value={v.tipo} onChange={e=>setForm({...form,sondasDrenos:form.sondasDrenos.map(x=>x.id===v.id?{...x,tipo:e.target.value}:x)})} placeholder="Sonda/Dreno"/><input className="flex-1 bg-slate-900 border border-slate-700 rounded-lg p-3 text-xs text-white outline-none focus:border-blue-500 transition-colors" value={v.aspecto} onChange={e=>setForm({...form,sondasDrenos:form.sondasDrenos.map(x=>x.id===v.id?{...x,aspecto:e.target.value}:x)})} placeholder="Aspecto / Vazão"/><input className="w-full sm:w-28 bg-slate-900 border border-slate-700 rounded-lg p-3 text-xs text-white outline-none focus:border-blue-500 text-center transition-colors" value={v.debito} onChange={e=>setForm({...form,sondasDrenos:form.sondasDrenos.map(x=>x.id===v.id?{...x,debito:e.target.value}:x)})} placeholder="Débito(ml)"/><button type="button" onClick={()=>setForm({...form,sondasDrenos:form.sondasDrenos.filter(x=>x.id!==v.id)})} className="p-3 text-slate-500 hover:text-red-500 hover:bg-slate-900 rounded-lg transition-colors self-end sm:self-auto"><Icons.Trash size={16}/></button></div>)}
+                                                </div>
+                                            </div>
+                                        </div>
+                                    )}
+
+                                    {activeSection === 'I' && (
+                                        <div className="space-y-4">
+                                            <input className="w-full bg-slate-800 border border-slate-700 rounded-xl p-4 text-sm text-white outline-none focus:border-emerald-500 mb-4 transition-colors" placeholder="Buscar diagnóstico NANDA-I..." value={searchTerm} onChange={e=>setSearchTerm(e.target.value)}/>
+                                            <div className="max-h-80 overflow-y-auto custom-scrollbar pr-2 space-y-6">
+                                                {nandaIntegral.map(c=>(
+                                                    <div key={c.d}><div className="text-[10px] font-black uppercase text-slate-500 mb-3 border-l-2 border-emerald-500 pl-2">Domínio {c.d}: {c.name}</div><div className="flex flex-wrap gap-2">{c.diagnoses.filter(d=>d.toLowerCase().includes(searchTerm.toLowerCase())).map(d=><button key={d} type="button" onClick={()=>setForm(p=>({...p,diagnosticos:p.diagnosticos.includes(d)?p.diagnosticos.filter(x=>x!==d):[...p.diagnosticos,d]}))} className={`px-4 py-2 rounded-lg text-[10px] font-bold transition-all ${form.diagnosticos.includes(d)?'bg-emerald-600 text-white shadow-md':'bg-slate-800 border border-slate-700 text-slate-300 hover:border-slate-500 hover:bg-slate-700/50'}`}>{d}</button>)}</div></div>
+                                                ))}
+                                            </div>
+                                            <div className="pt-4 border-t border-slate-800">
+                                                <TextAreaField label="Raciocínio Clínico e Justificativas" h="h-32" value={form.interpretacao} onChange={v=>setForm({...form, interpretacao:v})} />
+                                            </div>
+                                        </div>
+                                    )}
+
+                                    {activeSection === 'C' && (
+                                        <div className="space-y-6">
+                                            <div className="bg-slate-800 p-5 rounded-xl border border-emerald-500/40 shadow-sm">
+                                                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4 border-b border-slate-700 pb-3">
+                                                    <div className="text-[10px] font-black uppercase text-emerald-400 tracking-wider flex items-center gap-2">
+                                                        <Icons.Sparkles size={16}/> Sugestões Inteligentes Baseadas no Objetivo (O) {smartSuggestions.length > 0 && `(${smartSuggestions.length})`}
+                                                    </div>
+                                                    {smartSuggestions.length > 0 && (
+                                                        <button type="button" onClick={applyAllSuggestions} className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg text-[10px] font-black uppercase tracking-wider transition-colors shadow">
+                                                            + Aplicar Todas ({smartSuggestions.length})
+                                                        </button>
+                                                    )}
+                                                </div>
+                                                {smartSuggestions.length > 0 ? (
+                                                    <div className="flex flex-col gap-2">
+                                                        {smartSuggestions.map(item => (
+                                                            <button key={item.text} type="button" onClick={()=>setForm(p=>({...p,condutas:p.condutas.includes(item.text)?p.condutas.filter(x=>x!==item.text):[...p.condutas,item.text]}))} className={`text-left px-4 py-2.5 rounded-lg text-[11px] font-semibold transition-all border flex items-start gap-2.5 ${form.condutas.includes(item.text)?'bg-emerald-600 border-emerald-500 text-white shadow-md':'bg-slate-900 border-slate-700 text-slate-300 hover:border-emerald-500/50 hover:bg-slate-800'}`}>
+                                                                <span className={`px-2 py-0.5 rounded text-[9px] font-black uppercase shrink-0 mt-0.5 ${form.condutas.includes(item.text)?'bg-emerald-800 text-emerald-100':'bg-slate-800 text-emerald-400 border border-slate-700'}`}>{item.tag}</span>
+                                                                <span className="leading-snug">{item.text}</span>
+                                                            </button>
+                                                        ))}
+                                                    </div>
+                                                ) : (
+                                                    <div className="text-xs text-slate-400 bg-slate-900/80 border border-slate-700/80 rounded-lg p-4 leading-relaxed">
+                                                        Preencha os achados na aba <strong className="text-emerald-400">Objetivo (O)</strong> (sinais vitais, escalas de Glasgow/Braden/Morse/Fugulin, exame físico, terapias, eliminações ou dispositivos invasivos) para gerar prescrições personalizadas automaticamente aqui.
+                                                    </div>
+                                                )}
+                                            </div>
+
+                                            <div className="bg-slate-800 p-5 rounded-xl border border-slate-700">
+                                                <div className="text-[10px] font-bold uppercase text-blue-400 mb-4">Condutas Gerais e Rotina Institucional</div>
+                                                <div className="flex flex-col gap-2">
+                                                    {condutasGeraisList.map(c=><button key={c} type="button" onClick={()=>setForm(p=>({...p,condutas:p.condutas.includes(c)?p.condutas.filter(x=>x!==c):[...p.condutas,c]}))} className={`text-left px-4 py-2.5 rounded-lg text-[11px] font-semibold transition-all border ${form.condutas.includes(c)?'bg-emerald-600 border-emerald-500 text-white shadow-md':'bg-slate-900 border-slate-700 text-slate-300 hover:border-slate-500 hover:bg-slate-800'}`}>
+                                                        {form.condutas.includes(c) ? '✓ ' : '+ '}{c}
+                                                    </button>)}
+                                                </div>
+                                            </div>
+                                            <TextAreaField label="Notas e Cuidados Específicos Adicionais" h="h-36" value={form.obs} onChange={v=>setForm({...form, obs:v})} placeholder="Insira aqui condutas específicas adicionais do paciente..." />
+                                        </div>
+                                    )}
+                                </div>
+                            )}
+                        </div>
+                    </div>
+
+                    <div className="hidden lg:flex w-[400px] xl:w-[450px] bg-slate-900 border border-slate-800 rounded-xl flex-col overflow-hidden shadow-2xl">
+                        <div className="p-4 border-b border-slate-800 bg-slate-800 flex justify-between items-center"><div className="text-[10px] font-black uppercase text-emerald-400 tracking-widest flex items-center gap-2">Terminal AGHUse</div></div>
+                        <div className="flex-1 p-4 overflow-hidden flex flex-col bg-slate-950">
+                            <pre className="flex-1 bg-slate-900 border border-slate-800 rounded-xl p-4 text-[11px] font-mono text-emerald-400 overflow-y-auto custom-scrollbar whitespace-pre-wrap select-all leading-loose">{generateText()}</pre>
+                            <button type="button" onClick={copyAghuse} className={`w-full py-4 mt-4 rounded-xl font-black text-[11px] uppercase tracking-widest transition-colors flex justify-center items-center gap-2 ${copySuccess?'bg-emerald-600 text-white shadow-lg shadow-emerald-900/50':'bg-slate-800 hover:bg-slate-700 text-white border border-slate-700'}`}>{copySuccess?"Copiado para a Área de Transferência!":"Copiar Evolução"}</button>
+                        </div>
+                    </div>
+                </div>
+            );
+        };
+
+        const LoginScreen = ({ onLogin }) => {
+            const [pwd, setPwd] = useState('');
+            const [err, setErr] = useState(false);
+
+            const handleLogin = (e) => {
+                e.preventDefault();
+                if (pwd === 'gtsae2026') {
+                    onLogin();
+                } else {
+                    setErr(true);
+                    setPwd('');
+                }
+            };
+
+            return (
+                <div className="flex-1 flex flex-col items-center justify-center p-6 animate-fade">
+                    <div className="bg-slate-900 p-8 rounded-2xl border border-slate-800 shadow-2xl w-full max-w-sm flex flex-col items-center">
+                        <div className="w-16 h-16 bg-blue-600/20 text-blue-500 rounded-full flex items-center justify-center mb-6">
+                            <Icons.Lock size={32} />
+                        </div>
+                        <h2 className="text-xl font-bold text-white mb-2">Acesso Restrito</h2>
+                        <p className="text-xs text-slate-400 text-center mb-6">O painel de auditoria é exclusivo para membros avaliadores da GT SAE HACO.</p>
+
+                        <form onSubmit={handleLogin} className="w-full space-y-4">
+                            <div>
+                                <input
+                                    type="password"
+                                    placeholder="Senha de Auditor"
+                                    className={`w-full bg-slate-950 border ${err ? 'border-red-500' : 'border-slate-700'} rounded-xl px-4 py-3 text-center text-white tracking-widest outline-none focus:border-blue-500 transition-colors`}
+                                    value={pwd}
+                                    onChange={e => {setPwd(e.target.value); setErr(false);}}
+                                    autoFocus
+                                />
+                                {err && <p className="text-red-500 text-[10px] text-center mt-2 font-bold uppercase">Senha Incorreta</p>}
+                            </div>
+                            <button type="submit" className="w-full py-3 bg-blue-600 hover:bg-blue-500 text-white rounded-xl text-sm font-bold transition-colors">
+                                Autenticar
+                            </button>
+                        </form>
+                    </div>
+                </div>
+            );
+        };
+
+        const App = () => {
+            const [db, setDb] = useState({ internados: {}, records: [] });
+            const [isCloud, setIsCloud] = useState(false);
+            const [isAuthenticated, setIsAuthenticated] = useState(false);
+
+            const anosDisponiveis = [...new Set(PERIODOS.map(p => p.id.split('-')[0]))];
+            const [anoSelecionado, setAnoSelecionado] = useState(anosDisponiveis[0] || '2026');
+            const [openYears, setOpenYears] = useState({});
+
+            const groupedPeriods = useMemo(() => {
+                const groups = {};
+                PERIODOS.forEach(p => {
+                    const year = p.id.split('-')[0];
+                    if (!groups[year]) groups[year] = [];
+                    groups[year].push(p);
+                });
+                return groups;
+            }, []);
+
+            useEffect(() => {
+                if (dbFS) {
+                    setIsCloud(true);
+                    const unsubRecords = dbFS.collection('records').onSnapshot(snap => {
+                        const recs = snap.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+                        setDb(prev => ({ ...prev, records: recs }));
+                    });
+                    const unsubInternados = dbFS.collection('internados').onSnapshot(snap => {
+                        const ints = {}; snap.docs.forEach(doc => { ints[doc.id] = doc.data(); });
+                        setDb(prev => ({ ...prev, internados: ints }));
+                    });
+                    return () => { unsubRecords(); unsubInternados(); };
+                } else {
+                    setIsCloud(false);
+                    const saved = localStorage.getItem('auditoria_gtsae_haco');
+                    if (saved) setDb(JSON.parse(saved));
+                }
+            }, []);
+
+            useEffect(() => { if (!dbFS) localStorage.setItem('auditoria_gtsae_haco', JSON.stringify(db)); }, [db]);
+
+            useEffect(() => {
+                setOpenYears(prev => {
+                    const next = { ...prev };
+                    Object.keys(groupedPeriods).forEach(year => {
+                        const isComplete = groupedPeriods[year].every(p => {
+                            const intUPI = parseInt(db.internados[p.id]?.UPI);
+                            const intUTI = parseInt(db.internados[p.id]?.UTI);
+                            if (isNaN(intUPI) || isNaN(intUTI)) return false;
+                            const metaUPI = Math.ceil(intUPI * 0.4);
+                            const metaUTI = Math.ceil(intUTI * 0.4);
+                            const fUPI = db.records.filter(r => r.periodId === p.id && r.sector === 'UPI').length;
+                            const fUTI = db.records.filter(r => r.periodId === p.id && r.sector === 'UTI').length;
+                            return fUPI >= metaUPI && fUTI >= metaUTI;
+                        });
+                        if (next[year] === undefined) next[year] = !isComplete;
+                    });
+                    return next;
+                });
+            }, [db.internados, db.records, groupedPeriods]);
+
+            const [view, setView] = useState('SOIC');
+            const [selectedPeriod, setSelectedPeriod] = useState(null);
+            const [selectedRecord, setSelectedRecord] = useState(null);
+
+            const savePatientsCount = (periodId, sector, count) => {
+                const val = parseInt(count) || 0;
+                if (dbFS) dbFS.collection('internados').doc(periodId).set({ [sector]: val }, { merge: true });
+                else setDb(prev => ({ ...prev, internados: { ...prev.internados, [periodId]: { ...(prev.internados[periodId] || {UPI:0, UTI:0}), [sector]: val } } }));
+            };
+
+            const createNewRecord = (periodId, sector) => {
+                const newRecord = { periodId, sector, prontuario: '', auditor: AVALIADORES[0], date: new Date().toISOString().split('T')[0], answers: {} };
+                if (dbFS) {
+                    dbFS.collection('records').add(newRecord).then(docRef => { setSelectedRecord(docRef.id); setView('AVALIACAO'); });
+                } else {
+                    newRecord.id = Date.now().toString();
+                    setDb(prev => ({ ...prev, records: [...prev.records, newRecord] }));
+                    setSelectedRecord(newRecord.id); setView('AVALIACAO');
+                }
+            };
+
+            const updateRecordMeta = (recordId, field, value) => {
+                if (dbFS) dbFS.collection('records').doc(recordId).update({ [field]: value });
+                else setDb(prev => ({ ...prev, records: prev.records.map(r => r.id === recordId ? { ...r, [field]: value } : r) }));
+            };
+
+            const answerQuestion = (recordId, questionId, value) => {
+                if (dbFS) dbFS.collection('records').doc(recordId).set({ answers: { [questionId]: value } }, { merge: true });
+                else setDb(prev => ({ ...prev, records: prev.records.map(r => r.id === recordId ? { ...r, answers: { ...r.answers, [questionId]: value } } : r) }));
+            };
+
+            const deleteRecord = (recordId) => {
+                if (window.confirm("Confirmar exclusão?")) {
+                    if (dbFS) dbFS.collection('records').doc(recordId).delete();
+                    else setDb(prev => ({ ...prev, records: prev.records.filter(r => r.id !== recordId) }));
+                }
+            };
+
+            const toggleYearDropdown = (year) => { setOpenYears(prev => ({ ...prev, [year]: !prev[year] })); };
+
+            const renderAmostragemChart = (internados, avaliados, setor, labelPeriodo) => {
+                const data = {
+                    labels: [''],
+                    datasets: [
+                        { label: `Nº pact internados ${setor} ${labelPeriodo}`, data: [internados || 0], backgroundColor: '#4285F4', barPercentage: 0.5 },
+                        { label: `Nº pront avaliados ${labelPeriodo}`, data: [avaliados || 0], backgroundColor: '#EA4335', barPercentage: 0.5 }
+                    ]
+                };
+                const options = {
+                    responsive: true, maintainAspectRatio: false,
+                    plugins: {
+                        legend: { position: 'top', align: 'start', labels: { usePointStyle: true, boxWidth: 8, font: { size: 10 } } },
+                        title: { display: true, text: `PACIENTES INTERNADOS NA ${setor}`, align: 'start', font: { size: 12, weight: 'bold' }, color: '#94a3b8' }
+                    },
+                    scales: { y: { beginAtZero: true, grid: { color: 'rgba(255,255,255,0.05)' }, ticks: { stepSize: 1 } }, x: { grid: { display: false } } }
+                };
+                return (
+                    <div className="bg-slate-800 p-5 rounded-md border border-slate-700 shadow flex flex-col h-[300px] print-bg-white print-break-avoid">
+                        <div className="text-[10px] uppercase tracking-wider text-slate-400 mb-1 print-text-muted">AVALIAÇÃO DA SISTEMATIZAÇÃO DA ASSISTÊNCIA DE ENFERMAGEM (MÉTODOS-PRONTUÁRIO)</div>
+                        <div className="flex-1"><ChartComponent type="bar" data={data} options={options} /></div>
+                    </div>
+                );
+            };
+
+            const renderFaltasChart = (qStats, section) => {
+                const qs = qStats.filter(q => q.sec === section);
+                const data = {
+                    labels: qs.map(q => wrapText(q.text, 14)),
+                    datasets: [{ label: 'Porcentagem de Faltas', data: qs.map(q => q.pctFalta), backgroundColor: '#4285F4', barPercentage: 0.5 }]
+                };
+                const options = {
+                    responsive: true, maintainAspectRatio: false,
+                    plugins: {
+                        legend: { display: false },
+                        title: { display: true, text: `${section} - Porcentagem de Faltas`, align: 'start', font: { size: 14, weight: 'bold' }, color: '#94a3b8' },
+                        subtitle: { display: true, text: 'Com base no número de prontuários', align: 'start', font: { size: 10 }, color: '#64748b', padding: { bottom: 20 } },
+                        tooltip: { callbacks: { title: (ctx) => `Q${qs[ctx[0].dataIndex].id}: ${qs[ctx[0].dataIndex].text}` } }
+                    },
+                    scales: {
+                        y: { beginAtZero: true, max: 100, grid: { color: 'rgba(255,255,255,0.05)' } },
+                        x: { grid: { display: false }, ticks: { font: { size: 9 }, maxRotation: 0, minRotation: 0, autoSkip: false } }
+                    }
+                };
+                return (
+                    <div key={section} className="bg-slate-800 p-6 rounded-md border border-slate-700 shadow flex flex-col h-[480px] print-bg-white print-break-avoid w-full">
+                        <div className="flex-1"><ChartComponent type="bar" data={data} options={options} /></div>
+                    </div>
+                );
+            };
+
+            const renderDashboard = () => {
+                const { globalPct, totalNaoGeral } = calculateStats(db.records);
+                return (
+                    <div className="max-w-6xl mx-auto w-full pt-6 pb-12 space-y-8 animate-fade px-4 sm:px-6">
+                        <header className="flex justify-between items-end border-b border-slate-700 pb-4 mb-6">
+                            <div>
+                                <h1 className="text-2xl font-bold text-white tracking-tight">Painel de Gestão SAE</h1>
+                                <p className="text-sm text-slate-400 mt-1">GT SAE HACO - Hospital de Aeronáutica de Canoas</p>
+                            </div>
+                            <div className="flex items-center gap-4">
+                                <span className={`hidden md:flex text-[10px] font-bold uppercase px-3 py-1.5 rounded-full items-center gap-2 ${isCloud ? 'bg-emerald-900/50 text-emerald-400 border border-emerald-800' : 'bg-slate-800 text-slate-400 border border-slate-700'}`}>
+                                    {isCloud ? <><Icons.Cloud/> Nuvem (Online)</> : <><Icons.Local/> Local (Offline)</>}
+                                </span>
+                                <button type="button" onClick={() => setView('COMPILADO_ANUAL')} className="bg-blue-600 hover:bg-blue-700 text-white px-5 py-2.5 rounded-md text-sm font-medium flex items-center gap-2 transition-colors shadow-lg">
+                                    <Icons.Chart size={18}/> Relatório Anual
+                                </button>
+                            </div>
+                        </header>
+
+                        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                            <div className="bg-slate-800 p-5 rounded-md border border-slate-700 shadow-sm">
+                                <div className="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1">Conformidade Global</div>
+                                <div className="text-3xl font-bold text-blue-500">{globalPct}%</div>
+                            </div>
+                            <div className="bg-slate-800 p-5 rounded-md border border-slate-700 shadow-sm">
+                                <div className="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1">Total Auditado</div>
+                                <div className="text-3xl font-bold text-slate-100">{db.records.length}</div>
+                            </div>
+                            <div className="bg-slate-800 p-5 rounded-md border border-slate-700 shadow-sm">
+                                <div className="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1">Não Conformidades</div>
+                                <div className="text-3xl font-bold text-red-500">{totalNaoGeral}</div>
+                            </div>
+                        </div>
+
+                        <div className="space-y-4 pt-2">
+                            <h2 className="text-sm font-semibold uppercase tracking-wider text-slate-300 mb-4">Ciclos de Auditoria por Exercício</h2>
+                            {Object.keys(groupedPeriods).sort((a,b) => b.localeCompare(a)).map(year => {
+                                const isOpen = openYears[year];
+                                const periods = groupedPeriods[year];
+                                return (
+                                    <div key={year} className="bg-slate-800 border border-slate-700 rounded-md overflow-hidden shadow-sm">
+                                        <button type="button" onClick={() => toggleYearDropdown(year)} className="w-full flex items-center justify-between p-5 bg-slate-800 hover:bg-slate-700/80 transition-colors focus:outline-none">
+                                            <div className="flex items-center gap-3">
+                                                <Icons.Folder size={22} className="text-blue-500" />
+                                                <span className="font-bold text-white text-lg tracking-wide">Exercício {year}</span>
+                                                {!isOpen && <span className="ml-4 px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-900/50 text-emerald-400 border border-emerald-800/50 uppercase tracking-wider">Concluído</span>}
+                                            </div>
+                                            <div className={`transform transition-transform duration-300 ${isOpen ? 'rotate-180' : ''} text-slate-400`}><Icons.ChevronDown size={20} /></div>
+                                        </button>
+                                        {isOpen && (
+                                            <div className="border-t border-slate-700 bg-slate-800/50 animate-fade">
+                                                <table className="w-full text-left text-sm">
+                                                    <thead className="bg-slate-900/80 border-b border-slate-700/80">
+                                                        <tr><th className="p-4 font-semibold text-slate-400">Período de Avaliação</th><th className="p-4 font-semibold text-slate-400 text-center">Meta UPI</th><th className="p-4 font-semibold text-slate-400 text-center">Meta UTI</th><th className="p-4 font-semibold text-slate-400 text-right">Ação</th></tr>
+                                                    </thead>
+                                                    <tbody className="divide-y divide-slate-700/50">
+                                                        {periods.map(p => {
+                                                            const metaUPI = Math.ceil((db.internados[p.id]?.UPI || 0) * 0.4);
+                                                            const metaUTI = Math.ceil((db.internados[p.id]?.UTI || 0) * 0.4);
+                                                            const fUPI = db.records.filter(r => r.periodId === p.id && r.sector === 'UPI').length;
+                                                            const fUTI = db.records.filter(r => r.periodId === p.id && r.sector === 'UTI').length;
+
+                                                            return (
+                                                                <tr key={p.id} className="hover:bg-slate-700/50 transition-colors">
+                                                                    <td className="p-4 font-medium text-slate-200">{p.label}</td>
+                                                                    <td className="p-4 text-center"><span className={`px-2.5 py-1 rounded text-xs font-medium ${fUPI >= metaUPI && metaUPI > 0 ? 'bg-emerald-900/50 text-emerald-400' : 'bg-slate-900 text-slate-400'}`}>{fUPI} / {metaUPI}</span></td>
+                                                                    <td className="p-4 text-center"><span className={`px-2.5 py-1 rounded text-xs font-medium ${fUTI >= metaUTI && metaUTI > 0 ? 'bg-emerald-900/50 text-emerald-400' : 'bg-slate-900 text-slate-400'}`}>{fUTI} / {metaUTI}</span></td>
+                                                                    <td className="p-4 text-right"><button type="button" onClick={() => { setSelectedPeriod(p.id); setView('PERIODO'); }} className="text-blue-500 hover:text-blue-400 font-medium text-sm transition-colors">Abrir Pasta</button></td>
+                                                                </tr>
+                                                            )
+                                                        })}
+                                                    </tbody>
+                                                </table>
+                                            </div>
+                                        )}
+                                    </div>
+                                )
+                            })}
+                        </div>
+                    </div>
+                );
+            };
+
+            const renderPeriodo = () => {
+                const p = PERIODOS.find(x => x.id === selectedPeriod);
+                const intUPI = db.internados[p.id]?.UPI || '';
+                const intUTI = db.internados[p.id]?.UTI || '';
+                const mUPI = Math.ceil((parseInt(intUPI) || 0) * 0.4);
+                const mUTI = Math.ceil((parseInt(intUTI) || 0) * 0.4);
+                const recs = db.records.filter(r => r.periodId === p.id);
+
+                return (
+                    <div className="max-w-6xl mx-auto w-full pt-6 pb-12 space-y-8 animate-fade px-4 sm:px-6">
+                        <header className="flex items-center justify-between border-b border-slate-700 pb-4 mb-6">
+                            <div className="flex items-center gap-4">
+                                <button type="button" onClick={() => setView('DASHBOARD')} className="text-slate-400 hover:text-white transition-colors"><Icons.Back /></button>
+                                <div><h1 className="text-xl font-bold text-white">Auditoria: {p.label}</h1></div>
+                            </div>
+                            <button type="button" onClick={() => setView('COMPILADO_PERIODO')} className="bg-slate-800 hover:bg-slate-700 border border-slate-600 text-white px-4 py-2 rounded-md text-sm font-medium flex items-center gap-2 transition-colors shadow-lg">
+                                <Icons.Chart size={16}/> Relatório do Mês
+                            </button>
+                        </header>
+
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                            <div className="bg-slate-800 p-5 rounded-md border border-slate-700 shadow-sm">
+                                <div className="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-4 border-l-2 border-blue-500 pl-2">Metas UPI</div>
+                                <div className="flex gap-4 items-end">
+                                    <div className="flex-1"><label className="text-xs text-slate-400 block mb-1">Pacientes Internados</label><input type="number" className="w-full bg-slate-900 border border-slate-600 rounded px-3 py-2 text-white outline-none focus:border-blue-500" value={intUPI} onChange={e => savePatientsCount(p.id, 'UPI', e.target.value)} /></div>
+                                    <div className="flex-1"><label className="text-xs text-slate-400 block mb-1">Amostra Mín (40%)</label><div className="w-full bg-slate-900 border border-slate-800 rounded px-3 py-2 text-slate-400 font-medium">{mUPI}</div></div>
+                                </div>
+                                <button type="button" onClick={() => createNewRecord(p.id, 'UPI')} className="mt-4 w-full bg-blue-600 hover:bg-blue-700 text-white py-2 rounded text-sm font-medium transition-colors shadow-sm">Nova Auditoria UPI</button>
+                            </div>
+                            <div className="bg-slate-800 p-5 rounded-md border border-slate-700 shadow-sm">
+                                <div className="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-4 border-l-2 border-red-500 pl-2">Metas UTI</div>
+                                <div className="flex gap-4 items-end">
+                                    <div className="flex-1"><label className="text-xs text-slate-400 block mb-1">Pacientes Internados</label><input type="number" className="w-full bg-slate-900 border border-slate-600 rounded px-3 py-2 text-white outline-none focus:border-blue-500" value={intUTI} onChange={e => savePatientsCount(p.id, 'UTI', e.target.value)} /></div>
+                                    <div className="flex-1"><label className="text-xs text-slate-400 block mb-1">Amostra Mín (40%)</label><div className="w-full bg-slate-900 border border-slate-800 rounded px-3 py-2 text-slate-400 font-medium">{mUTI}</div></div>
+                                </div>
+                                <button type="button" onClick={() => createNewRecord(p.id, 'UTI')} className="mt-4 w-full bg-red-600 hover:bg-red-700 text-white py-2 rounded text-sm font-medium transition-colors shadow-sm">Nova Auditoria UTI</button>
+                            </div>
+                        </div>
+
+                        <div className="bg-slate-800 border border-slate-700 rounded-md overflow-hidden mt-6">
+                            <table className="w-full text-left text-sm">
+                                <thead className="bg-slate-900 border-b border-slate-700">
+                                    <tr><th className="p-4 font-semibold text-slate-400">Setor</th><th className="p-4 font-semibold text-slate-400">Prontuário</th><th className="p-4 font-semibold text-slate-400">Auditor</th><th className="p-4 font-semibold text-slate-400">Progresso</th><th className="p-4 font-semibold text-slate-400 text-right">Ações</th></tr>
+                                </thead>
+                                <tbody className="divide-y divide-slate-700">
+                                    {recs.length === 0 && <tr><td colSpan="5" className="p-8 text-center text-slate-500">Nenhuma avaliação iniciada.</td></tr>}
+                                    {recs.map(r => {
+                                        const progress = Math.round((Object.keys(r.answers).length / 32) * 100);
+                                        return (
+                                            <tr key={r.id} className="hover:bg-slate-700/30 transition-colors">
+                                                <td className="p-4"><span className={`px-2 py-1 text-[10px] font-bold rounded ${r.sector==='UPI' ? 'bg-blue-900/50 text-blue-400' : 'bg-red-900/50 text-red-400'}`}>{r.sector}</span></td>
+                                                <td className="p-4 font-medium text-slate-200">{r.prontuario || '-'}</td>
+                                                <td className="p-4 text-slate-400">{r.auditor}</td>
+                                                <td className="p-4"><div className="flex items-center gap-2"><div className="w-24 h-1.5 bg-slate-900 rounded-full overflow-hidden"><div className="h-full bg-blue-500" style={{width: `${progress}%`}}></div></div><span className="text-[10px] text-slate-400">{progress}%</span></div></td>
+                                                <td className="p-4 text-right flex justify-end gap-3"><button type="button" onClick={() => { setSelectedRecord(r.id); setView('AVALIACAO'); }} className="text-blue-500 hover:text-blue-400 font-medium text-sm">Editar</button><button type="button" onClick={() => deleteRecord(r.id)} className="text-slate-500 hover:text-red-500"><Icons.Trash /></button></td>
+                                            </tr>
+                                        )
+                                    })}
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                )
+            };
+
+            const renderAvaliacao = () => {
+                const rec = db.records.find(x => x.id === selectedRecord);
+                if (!rec) return null;
+                const sections = [...new Set(PERGUNTAS_AUDITORIA.map(q => q.sec))];
+
+                return (
+                    <div className="max-w-4xl mx-auto w-full pt-6 pb-12 space-y-8 animate-fade px-4 sm:px-6">
+                        <header className="flex items-center justify-between border-b border-slate-700 pb-4 mb-6 sticky top-0 bg-[#0f172a] pt-4 z-10">
+                            <div className="flex items-center gap-4">
+                                <h1 className="text-xl font-bold text-white">Formulário de Auditoria</h1>
+                                <span className={`px-2 py-1 text-[10px] font-bold rounded ${rec.sector==='UPI' ? 'bg-blue-900/50 text-blue-400' : 'bg-red-900/50 text-red-400'}`}>{rec.sector}</span>
+                            </div>
+                            <button type="button" onClick={() => setView('PERIODO')} className="bg-emerald-600 hover:bg-emerald-700 text-white px-5 py-2 rounded-md text-sm font-medium flex items-center gap-2 transition-colors">
+                                <Icons.Save size={16}/> Salvar Avaliação
+                            </button>
+                        </header>
+
+                        <div className="bg-slate-800 p-5 rounded-md border border-slate-700 grid grid-cols-1 md:grid-cols-3 gap-4 shadow-sm">
+                            <div><label className="text-xs text-slate-400 block mb-1">Nº Prontuário</label><input className="w-full bg-slate-900 border border-slate-600 rounded px-3 py-2 text-white outline-none focus:border-blue-500 text-sm" value={rec.prontuario} onChange={e => updateRecordMeta(rec.id, 'prontuario', e.target.value)} /></div>
+                            <div><label className="text-xs text-slate-400 block mb-1">Auditor</label><select className="w-full bg-slate-900 border border-slate-600 rounded px-3 py-2 text-white outline-none focus:border-blue-500 text-sm" value={rec.auditor} onChange={e => updateRecordMeta(rec.id, 'auditor', e.target.value)}>{AVALIADORES.map(a => <option key={a} value={a}>{a}</option>)}</select></div>
+                            <div><label className="text-xs text-slate-400 block mb-1">Data</label><input type="date" className="w-full bg-slate-900 border border-slate-600 rounded px-3 py-2 text-white outline-none focus:border-blue-500 text-sm" value={rec.date} onChange={e => updateRecordMeta(rec.id, 'date', e.target.value)} /></div>
+                        </div>
+
+                        <div className="space-y-8">
+                            {sections.map(sec => {
+                                const qs = PERGUNTAS_AUDITORIA.filter(q => q.sec === sec);
+                                return (
+                                    <div key={sec} className="bg-slate-800 border border-slate-700 rounded-md overflow-hidden shadow-sm">
+                                        <div className="bg-slate-900 px-4 py-3 border-b border-slate-700 text-xs font-semibold uppercase text-slate-300">{sec}</div>
+                                        <div className="divide-y divide-slate-700/50">
+                                            {qs.map(q => (
+                                                <div key={q.id} className="p-4 flex flex-col md:flex-row justify-between md:items-center gap-4 hover:bg-slate-700/20 transition-colors">
+                                                    <div className="text-sm text-slate-200 flex-1"><span className="text-slate-500 mr-2">{q.id}.</span> {q.text}</div>
+                                                    <div className="flex gap-1 shrink-0 bg-slate-900 p-1 rounded-md border border-slate-700">
+                                                        <button type="button" onClick={() => answerQuestion(rec.id, q.id, 'SIM')} className={`px-4 py-1.5 rounded text-xs font-medium transition-colors ${rec.answers[q.id] === 'SIM' ? 'bg-blue-600 text-white' : 'text-slate-400 hover:text-slate-200'}`}>SIM</button>
+                                                        <button type="button" onClick={() => answerQuestion(rec.id, q.id, 'NÃO')} className={`px-4 py-1.5 rounded text-xs font-medium transition-colors ${rec.answers[q.id] === 'NÃO' ? 'bg-amber-600 text-white' : 'text-slate-400 hover:text-slate-200'}`}>NÃO</button>
+                                                        <button type="button" onClick={() => answerQuestion(rec.id, q.id, 'NA')} className={`px-4 py-1.5 rounded text-xs font-medium transition-colors ${rec.answers[q.id] === 'NA' ? 'bg-slate-600 text-white' : 'text-slate-400 hover:text-slate-200'}`}>N/A</button>
+                                                    </div>
+                                                </div>
+                                            ))}
+                                        </div>
+                                    </div>
+                                )
+                            })}
+                        </div>
+                    </div>
+                );
+            };
+
+            const renderCompiladoPeriodo = () => {
+                const p = PERIODOS.find(x => x.id === selectedPeriod);
+                const intUPI = parseInt(db.internados[p.id]?.UPI) || 0;
+                const intUTI = parseInt(db.internados[p.id]?.UTI) || 0;
+                const recsUPI = db.records.filter(r => r.periodId === p.id && r.sector === 'UPI');
+                const recsUTI = db.records.filter(r => r.periodId === p.id && r.sector === 'UTI');
+                const recs = [...recsUPI, ...recsUTI];
+                const { qStats, sections } = calculateStats(recs);
+
+                return (
+                    <div className="max-w-6xl mx-auto w-full pt-6 pb-12 space-y-8 animate-fade px-4 sm:px-6 print-container">
+                        <header className="flex justify-between items-end border-b border-slate-700 pb-4 mb-6">
+                            <div className="flex items-center gap-4">
+                                <button type="button" onClick={() => setView('PERIODO')} className="text-slate-400 hover:text-white transition-colors no-print"><Icons.Back /></button>
+                                <div><h1 className="text-2xl font-bold text-white print-text-dark">Relatório de Faltas do Período</h1><p className="text-sm text-slate-400 mt-1">{p.label}</p></div>
+                            </div>
+                            <button type="button" onClick={() => window.print()} className="bg-slate-800 hover:bg-slate-700 border border-slate-600 text-white px-4 py-2 rounded-md text-sm font-medium flex items-center gap-2 transition-colors no-print"><Icons.Pdf size={16}/> Gerar PDF</button>
+                        </header>
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                            {renderAmostragemChart(intUPI, recsUPI.length, 'UPI', p.label)}
+                            {renderAmostragemChart(intUTI, recsUTI.length, 'UTI', p.label)}
+                        </div>
+                        <div className="grid grid-cols-1 gap-6 pt-4">
+                            {sections.map(sec => renderFaltasChart(qStats, sec))}
+                        </div>
+                    </div>
+                );
+            };
+
+            const renderCompiladoAnual = () => {
+                const periodosDoAno = PERIODOS.filter(p => p.id.startsWith(anoSelecionado));
+                const recordsDoAno = db.records.filter(r => periodosDoAno.some(p => p.id === r.periodId));
+                const { qStats, sections } = calculateStats(recordsDoAno);
+
+                let totalIntUPI = 0, totalIntUTI = 0, totalAvUPI = 0, totalAvUTI = 0;
+                periodosDoAno.forEach(p => {
+                    totalIntUPI += parseInt(db.internados[p.id]?.UPI) || 0;
+                    totalIntUTI += parseInt(db.internados[p.id]?.UTI) || 0;
+                    totalAvUPI += db.records.filter(r => r.periodId === p.id && r.sector === 'UPI').length;
+                    totalAvUTI += db.records.filter(r => r.periodId === p.id && r.sector === 'UTI').length;
+                });
+
+                return (
+                    <div className="max-w-6xl mx-auto w-full pt-6 pb-12 space-y-8 animate-fade px-4 sm:px-6 print-container">
+                        <header className="flex justify-between items-end border-b border-slate-700 pb-4 mb-6">
+                            <div className="flex items-center gap-4">
+                                <button type="button" onClick={() => setView('DASHBOARD')} className="text-slate-400 hover:text-white transition-colors no-print"><Icons.Back /></button>
+                                <div>
+                                    <h1 className="text-2xl font-bold text-white print-text-dark">Relatório Anual Consolidado</h1>
+                                    <div className="flex items-center gap-4 mt-2">
+                                        <p className="text-sm text-slate-400">GT SAE HACO</p>
+                                        <select className="bg-slate-800 border border-slate-700 text-white text-xs rounded px-2 py-1 outline-none no-print focus:border-blue-500" value={anoSelecionado} onChange={(e) => setAnoSelecionado(e.target.value)}>
+                                            {anosDisponiveis.map(a => <option key={a} value={a}>Ano {a}</option>)}
+                                        </select>
+                                        <span className="hidden print:inline print-text-muted font-bold ml-2"> - Exercício {anoSelecionado}</span>
+                                    </div>
+                                </div>
+                            </div>
+                            <button type="button" onClick={() => window.print()} className="bg-slate-800 hover:bg-slate-700 border border-slate-600 text-white px-4 py-2 rounded-md text-sm font-medium flex items-center gap-2 transition-colors no-print"><Icons.Pdf size={16}/> Gerar PDF</button>
+                        </header>
+
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                            {renderAmostragemChart(totalIntUPI, totalAvUPI, 'UPI', `(Acumulado ${anoSelecionado})`)}
+                            {renderAmostragemChart(totalIntUTI, totalAvUTI, 'UTI', `(Acumulado ${anoSelecionado})`)}
+                        </div>
+                        <div className="grid grid-cols-1 gap-6 pt-4">
+                            {sections.map(sec => renderFaltasChart(qStats, sec))}
+                        </div>
+                    </div>
+                );
+            };
+
+            const navTo = (v) => {
+                const auditViews = ['DASHBOARD', 'PERIODO', 'AVALIACAO', 'COMPILADO_PERIODO', 'COMPILADO_ANUAL'];
+                if (auditViews.includes(v) && !isAuthenticated) setView('LOGIN');
+                else setView(v);
+            };
+
+            const MobileNav = () => (
+                <div className="lg:hidden fixed bottom-0 left-0 right-0 bg-slate-900 border-t border-slate-800 flex justify-around items-center h-16 z-50 px-2 pb-safe no-print">
+                    <button type="button" onClick={() => navTo('DASHBOARD')} className={`flex flex-col items-center justify-center flex-1 h-full transition-colors ${['DASHBOARD','COMPILADO_ANUAL','LOGIN'].includes(view) ? 'text-blue-500' : 'text-slate-500 hover:text-white'}`}><Icons.Dashboard /> <span className="text-[8px] font-bold mt-1">Gestão</span></button>
+                    <button type="button" onClick={() => navTo('CALCULADORAS')} className={`flex flex-col items-center justify-center flex-1 h-full transition-colors ${view === 'CALCULADORAS' ? 'text-amber-500' : 'text-slate-500 hover:text-white'}`}><Icons.Calculator /> <span className="text-[8px] font-bold mt-1">Cálculos</span></button>
+                    {selectedPeriod && isAuthenticated && <button type="button" onClick={() => navTo('PERIODO')} className={`flex flex-col items-center justify-center flex-1 h-full transition-colors ${['PERIODO','COMPILADO_PERIODO'].includes(view) ? 'text-blue-500' : 'text-slate-500 hover:text-white'}`}><Icons.Folder /> <span className="text-[8px] font-bold mt-1">Amostra</span></button>}
+                    {selectedRecord && isAuthenticated && <button type="button" onClick={() => navTo('AVALIACAO')} className={`flex flex-col items-center justify-center flex-1 h-full transition-colors ${view === 'AVALIACAO' ? 'text-blue-500' : 'text-slate-500 hover:text-white'}`}><Icons.FileEdit /> <span className="text-[8px] font-bold mt-1">Auditoria</span></button>}
+                    <button type="button" onClick={() => navTo('SOIC')} className={`flex flex-col items-center justify-center flex-1 h-full transition-colors ${view === 'SOIC' ? 'text-emerald-500' : 'text-slate-500 hover:text-white'}`}><Icons.Activity /> <span className="text-[8px] font-bold mt-1">SOIC</span></button>
+                </div>
+            );
+
+            return (
+                <div className="flex h-screen bg-slate-950 overflow-hidden">
+                    <div className="hidden lg:flex w-64 bg-slate-900 border-r border-slate-800 flex-col no-print shrink-0 z-50">
+                        <div className="h-16 flex items-center justify-start px-6 border-b border-slate-800">
+                            <Icons.Shield size={24} className="text-blue-500 shrink-0" />
+                            <span className="ml-3 font-bold text-white tracking-wide">GT SAE HACO</span>
+                        </div>
+                        <div className="p-4 flex flex-col gap-2 flex-1">
+                            <div className="text-[10px] font-black uppercase text-slate-500 mb-2 mt-2 px-3">Gestão de Auditoria</div>
+                            <button type="button" onClick={() => navTo('DASHBOARD')} className={`flex items-center justify-start gap-3 p-3 rounded-md transition-colors ${['DASHBOARD','COMPILADO_ANUAL','LOGIN'].includes(view) ? 'bg-blue-600/10 text-blue-500 border border-blue-900/50' : 'text-slate-400 hover:bg-slate-800 hover:text-white'}`}>
+                                <Icons.Dashboard /> <span className="text-sm font-medium">Dashboard</span>
+                            </button>
+                            {selectedPeriod && isAuthenticated && (
+                                <button type="button" onClick={() => navTo('PERIODO')} className={`flex items-center justify-start gap-3 p-3 rounded-md transition-colors ${['PERIODO','COMPILADO_PERIODO'].includes(view) ? 'bg-blue-600/10 text-blue-500 border border-blue-900/50' : 'text-slate-400 hover:bg-slate-800 hover:text-white'}`}>
+                                    <Icons.Folder /> <span className="text-sm font-medium">Período Ativo</span>
+                                </button>
+                            )}
+                            {selectedRecord && isAuthenticated && (
+                                <button type="button" onClick={() => navTo('AVALIACAO')} className={`flex items-center justify-start gap-3 p-3 rounded-md transition-colors ${view === 'AVALIACAO' ? 'bg-blue-600/10 text-blue-500 border border-blue-900/50' : 'text-slate-400 hover:bg-slate-800 hover:text-white'}`}>
+                                    <Icons.FileEdit /> <span className="text-sm font-medium">Auditoria Atual</span>
+                                </button>
+                            )}
+
+                            <div className="my-2 border-t border-slate-800"></div>
+                            <div className="text-[10px] font-black uppercase text-slate-500 mb-2 mt-2 px-3">Assistência (Público)</div>
+
+                            <button type="button" onClick={() => navTo('SOIC')} className={`flex items-center justify-start gap-3 p-3 rounded-md transition-colors ${view === 'SOIC' ? 'bg-emerald-600/10 text-emerald-500 border border-emerald-900/50' : 'text-slate-400 hover:bg-slate-800 hover:text-emerald-400'}`}>
+                                <Icons.Activity /> <span className="text-sm font-medium">Assistente Clínico SOIC</span>
+                            </button>
+                            <button type="button" onClick={() => navTo('CALCULADORAS')} className={`flex items-center justify-start gap-3 p-3 rounded-md transition-colors ${view === 'CALCULADORAS' ? 'bg-amber-600/10 text-amber-500 border border-amber-900/50' : 'text-slate-400 hover:bg-slate-800 hover:text-amber-400'}`}>
+                                <Icons.Calculator /> <span className="text-sm font-medium">Cálculos Clínicos</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <div className="flex-1 overflow-y-auto h-full relative custom-scrollbar bg-slate-950 pb-20 lg:pb-0">
+                        <ErrorBoundary>
+                            {view === 'LOGIN' && <LoginScreen onLogin={() => { setIsAuthenticated(true); setView('DASHBOARD'); }} />}
+                            {view === 'DASHBOARD' && isAuthenticated && renderDashboard()}
+                            {view === 'PERIODO' && isAuthenticated && renderPeriodo()}
+                            {view === 'AVALIACAO' && isAuthenticated && renderAvaliacao()}
+                            {view === 'COMPILADO_PERIODO' && isAuthenticated && renderCompiladoPeriodo()}
+                            {view === 'COMPILADO_ANUAL' && isAuthenticated && renderCompiladoAnual()}
+
+                            {view === 'CALCULADORAS' && (
+                                <div className="h-full py-6 md:py-8">
+                                    <CalculadorasApp />
+                                </div>
+                            )}
+
+                            {view === 'SOIC' && (
+                                <div className="h-full p-4 md:p-6 lg:p-8 max-w-[1600px] mx-auto animate-fade flex flex-col">
+                                    <header className="flex items-center gap-4 mb-6 shrink-0">
+                                        <div className="p-3 bg-slate-800 border border-slate-700 rounded-xl"><Icons.Activity size={24} className="text-emerald-500"/></div>
+                                        <div>
+                                            <div className="flex items-center gap-2">
+                                                <h1 className="text-xl md:text-2xl font-bold text-white tracking-tight">Assistente SOIC</h1>
+                                                <span className="px-2 py-0.5 rounded bg-emerald-950 border border-emerald-800 text-emerald-400 text-[10px] font-black uppercase">v46</span>
+                                            </div>
+                                            <p className="text-[11px] font-bold uppercase tracking-widest text-slate-400 mt-1">Ferramenta Clínica - GT SAE HACO</p>
+                                        </div>
+                                    </header>
+                                    <div className="flex-1 overflow-hidden">
+                                        <SoicApp />
+                                    </div>
+                                </div>
+                            )}
+                        </ErrorBoundary>
+                    </div>
+                    <MobileNav />
+                </div>
+            );
+        };
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
     </script>
 </body>
 </html>
