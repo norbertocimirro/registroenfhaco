@@ -318,4 +318,124 @@ const SoicApp = () => {
                                     
                                     <div className="bg-slate-800 p-5 rounded-xl border border-slate-700 space-y-4">
                                         <div className="text-[10px] font-bold uppercase text-blue-400">Exame Físico Rápido</div>
-                                        <div
+                                        <div className="flex flex-wrap gap-2">{["LOTE", "Interação Reduzida", "Sonolento", "Eupnéico", "Dispnéico", "MV+ sem RA", "BRNF", "Hemodinamicamente Estável", "Extremidades Aquecidas", "Pele Íntegra", "Pele Friável", "Descorado", "Edema Periférico", "Abdome Flácido", "Pupilas Isocóricas"].map(o=><button key={o} type="button" onClick={()=>toggleExame('Geral',o)} className={`px-3 py-2 rounded-lg text-[10px] font-bold border transition-colors ${form.exame['Geral']?.includes(o)?'bg-emerald-600 border-emerald-500 text-white shadow-md':'bg-slate-900 border-slate-700 text-slate-300 hover:border-slate-500 hover:bg-slate-800'}`}>{o}</button>)}</div>
+                                        <div className="pt-2">
+                                            <InputField label="Complemento / Achados Específicos do Exame Físico" placeholder="Ex: Edema 1+/4+ em MMSS, hematoma palpebral à esquerda, lesão superficial em MID..." value={form.exameObs} onChange={v=>setForm({...form, exameObs:v})}/>
+                                        </div>
+                                        <div className="pt-2 border-t border-slate-700/60">
+                                            <div className="text-[9px] font-bold uppercase text-slate-500 mb-2">Terapias e Infusões em Curso</div>
+                                            <div className="flex flex-wrap gap-2">{["Sem uso de DVAs", "Em uso de DVA", "Sem sedação no momento", "Sedação contínua", "Dieta enteral contínua", "Dieta zero", "Em hemotransfusão (CHAD)", "Hidratação venosa contínua"].map(t=><button key={t} type="button" onClick={()=>toggleTerapia(t)} className={`px-3 py-1.5 rounded-lg text-[10px] font-bold border transition-colors ${form.terapias.includes(t)?'bg-blue-600 border-blue-500 text-white shadow-md':'bg-slate-900 border-slate-700 text-slate-400 hover:border-slate-500 hover:bg-slate-800'}`}>{t}</button>)}</div>
+                                        </div>
+                                    </div>
+
+                                    <div className="bg-slate-800 p-5 rounded-xl border border-slate-700">
+                                        <div className="text-[10px] font-bold uppercase text-blue-400 mb-4">Eliminações Fisiológicas</div>
+                                        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                                            <div className="bg-slate-900 p-4 rounded-lg border border-slate-700">
+                                                <h4 className="text-[10px] font-black text-slate-500 uppercase mb-3 border-b border-slate-800 pb-2">Vesical</h4>
+                                                <ElimButtonGroup label="Via de Eliminação" currentVal={form.elims.vesical.via} onSelect={o => toggleElim('vesical', 'via', o)} options={['Espontânea', 'Fralda', 'SVD', 'SVA', 'Urostomia']} />
+                                                <ElimButtonGroup label="Aspecto" currentVal={form.elims.vesical.aspecto} onSelect={o => toggleElim('vesical', 'aspecto', o)} options={['Claro/Límpido', 'Concentrado', 'Colúrico', 'Hematúrico', 'Piúrico']} />
+                                                <ElimButtonGroup label="Volume/Débito" currentVal={form.elims.vesical.volume} onSelect={o => toggleElim('vesical', 'volume', o)} options={['Presente (Normal)', 'Anúria', 'Oligúria', 'Poliúria']} />
+                                                <div className="flex items-center gap-2 mt-2">
+                                                    <input className="w-28 bg-slate-800 border border-slate-700 rounded-md px-2 py-1.5 text-xs text-white outline-none focus:border-blue-500 text-center transition-colors" placeholder="Ex: 650ml/12h" value={form.elims.vesical.ml} onChange={e=>setForm({...form, elims:{...form.elims, vesical:{...form.elims.vesical, ml: e.target.value}}})} />
+                                                    <span className="text-[10px] text-slate-500 font-bold uppercase">Volume Exato (Opcional)</span>
+                                                </div>
+                                            </div>
+                                            <div className="bg-slate-900 p-4 rounded-lg border border-slate-700">
+                                                <h4 className="text-[10px] font-black text-slate-500 uppercase mb-3 border-b border-slate-800 pb-2">Intestinal</h4>
+                                                <ElimButtonGroup label="Via de Eliminação" currentVal={form.elims.intestinal.via} onSelect={o => toggleElim('intestinal', 'via', o)} options={['Espontânea', 'Fralda', 'Ostomia']} />
+                                                <ElimButtonGroup label="Aspecto" currentVal={form.elims.intestinal.aspecto} onSelect={o => toggleElim('intestinal', 'aspecto', o)} options={['Sólida/Normal', 'Pastosa', 'Líquida/Diarreia', 'Melena', 'Acolia', 'Enterorragia']} />
+                                                <ElimButtonGroup label="Frequência" currentVal={form.elims.intestinal.freq} onSelect={o => toggleElim('intestinal', 'freq', o)} options={['Presente (Hoje)', 'Ausente (1 dia)', 'Ausente (2 dias)', 'Ausente (3+ dias)']} />
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    <div className="bg-slate-800 p-5 rounded-xl border border-slate-700">
+                                        <div className="text-[10px] font-bold uppercase text-blue-400 mb-4">Invasivos, Sondas e Drenos</div>
+                                        <div className="flex flex-wrap gap-2 mb-6">
+                                            <button type="button" onClick={()=>setForm({...form, vasculares:[...form.vasculares,{id:Date.now(),tipo:'AVP',sitio:'MSD',obs:'Pérvio, sem sinais flogísticos'}]})} className="bg-slate-900 border border-slate-700 hover:border-blue-500 hover:bg-slate-800 px-3 py-2 rounded-lg text-[10px] font-bold text-slate-300 transition-colors">+ AVP</button>
+                                            <button type="button" onClick={()=>setForm({...form, vasculares:[...form.vasculares,{id:Date.now(),tipo:'CVC Triplo Lúmen',sitio:'VJI Direita',obs:'Curativo limpo e seco, sem sinais flogísticos'}]})} className="bg-slate-900 border border-slate-700 hover:border-blue-500 hover:bg-slate-800 px-3 py-2 rounded-lg text-[10px] font-bold text-slate-300 transition-colors">+ CVC</button>
+                                            <button type="button" onClick={()=>setForm({...form, viasAereas:[...form.viasAereas,{id:Date.now(),tipo:'TQT em VMI (Modo Suporte)',fixacao:'',cuff:'',secrecao:''}]})} className="bg-slate-900 border border-slate-700 hover:border-blue-500 hover:bg-slate-800 px-3 py-2 rounded-lg text-[10px] font-bold text-slate-300 transition-colors">+ TQT / VMI</button>
+                                            <button type="button" onClick={()=>setForm({...form, viasAereas:[...form.viasAereas,{id:Date.now(),tipo:'TOT em VMI',fixacao:'22',cuff:'',secrecao:''}]})} className="bg-slate-900 border border-slate-700 hover:border-blue-500 hover:bg-slate-800 px-3 py-2 rounded-lg text-[10px] font-bold text-slate-300 transition-colors">+ TOT / VMI</button>
+                                            <button type="button" onClick={()=>setForm({...form, sondasDrenos:[...form.sondasDrenos,{id:Date.now(),tipo:'SNE (Dieta contínua)',debito:'',aspecto:'Pérvia, bem fixada'}]})} className="bg-slate-900 border border-slate-700 hover:border-blue-500 hover:bg-slate-800 px-3 py-2 rounded-lg text-[10px] font-bold text-slate-300 transition-colors">+ SNE</button>
+                                            <button type="button" onClick={()=>setForm({...form, sondasDrenos:[...form.sondasDrenos,{id:Date.now(),tipo:'Dreno',debito:'',aspecto:'Seroso'}]})} className="bg-slate-900 border border-slate-700 hover:border-blue-500 hover:bg-slate-800 px-3 py-2 rounded-lg text-[10px] font-bold text-slate-300 transition-colors">+ Dreno</button>
+                                        </div>
+
+                                        <div className="space-y-3">
+                                            {form.vasculares.map(v=><div key={v.id} className="flex flex-col sm:flex-row gap-2"><input className="flex-1 bg-slate-900 border border-slate-700 rounded-lg p-3 text-xs text-white outline-none focus:border-blue-500 transition-colors" value={v.tipo} onChange={e=>setForm({...form,vasculares:form.vasculares.map(x=>x.id===v.id?{...x,tipo:e.target.value}:x)})} placeholder="Acesso (ex: AVP / CVC)"/><input className="flex-1 bg-slate-900 border border-slate-700 rounded-lg p-3 text-xs text-white outline-none focus:border-blue-500 transition-colors" value={v.sitio} onChange={e=>setForm({...form,vasculares:form.vasculares.map(x=>x.id===v.id?{...x,sitio:e.target.value}:x)})} placeholder="Sítio (ex: MSD / VJI D)"/><input className="flex-1 bg-slate-900 border border-slate-700 rounded-lg p-3 text-xs text-white outline-none focus:border-blue-500 transition-colors" value={v.obs} onChange={e=>setForm({...form,vasculares:form.vasculares.map(x=>x.id===v.id?{...x,obs:e.target.value}:x)})} placeholder="Obs (Limpo/Pérvio)"/><button type="button" onClick={()=>setForm({...form,vasculares:form.vasculares.filter(x=>x.id!==v.id)})} className="p-3 text-slate-500 hover:text-red-500 hover:bg-slate-900 rounded-lg transition-colors self-end sm:self-auto"><Icons.Trash size={16}/></button></div>)}
+                                            {form.viasAereas.map(v=><div key={v.id} className="flex gap-2"><input className="flex-1 bg-slate-900 border border-slate-700 rounded-lg p-3 text-xs text-white outline-none focus:border-blue-500 transition-colors" value={v.tipo} onChange={e=>setForm({...form,viasAereas:form.viasAereas.map(x=>x.id===v.id?{...x,tipo:e.target.value}:x)})} placeholder="Via Aérea"/><input className="w-24 bg-slate-900 border border-slate-700 rounded-lg p-3 text-xs text-white outline-none focus:border-blue-500 text-center transition-colors" value={v.fixacao} onChange={e=>setForm({...form,viasAereas:form.viasAereas.map(x=>x.id===v.id?{...x,fixacao:e.target.value}:x)})} placeholder="Fixação(cm)"/><button type="button" onClick={()=>setForm({...form,viasAereas:form.viasAereas.filter(x=>x.id!==v.id)})} className="p-3 text-slate-500 hover:text-red-500 hover:bg-slate-900 rounded-lg transition-colors"><Icons.Trash size={16}/></button></div>)}
+                                            {form.sondasDrenos.map(v=><div key={v.id} className="flex flex-col sm:flex-row gap-2"><input className="flex-1 bg-slate-900 border border-slate-700 rounded-lg p-3 text-xs text-white outline-none focus:border-blue-500 transition-colors" value={v.tipo} onChange={e=>setForm({...form,sondasDrenos:form.sondasDrenos.map(x=>x.id===v.id?{...x,tipo:e.target.value}:x)})} placeholder="Sonda/Dreno"/><input className="flex-1 bg-slate-900 border border-slate-700 rounded-lg p-3 text-xs text-white outline-none focus:border-blue-500 transition-colors" value={v.aspecto} onChange={e=>setForm({...form,sondasDrenos:form.sondasDrenos.map(x=>x.id===v.id?{...x,aspecto:e.target.value}:x)})} placeholder="Aspecto / Vazão"/><input className="w-full sm:w-28 bg-slate-900 border border-slate-700 rounded-lg p-3 text-xs text-white outline-none focus:border-blue-500 text-center transition-colors" value={v.debito} onChange={e=>setForm({...form,sondasDrenos:form.sondasDrenos.map(x=>x.id===v.id?{...x,debito:e.target.value}:x)})} placeholder="Débito(ml)"/><button type="button" onClick={()=>setForm({...form,sondasDrenos:form.sondasDrenos.filter(x=>x.id!==v.id)})} className="p-3 text-slate-500 hover:text-red-500 hover:bg-slate-900 rounded-lg transition-colors self-end sm:self-auto"><Icons.Trash size={16}/></button></div>)}
+                                        </div>
+                                    </div>
+                                </div>
+                            )}
+
+                            {activeSection === 'I' && (
+                                <div className="space-y-4">
+                                    <input className="w-full bg-slate-800 border border-slate-700 rounded-xl p-4 text-sm text-white outline-none focus:border-emerald-500 mb-4 transition-colors" placeholder="Buscar diagnóstico NANDA-I..." value={searchTerm} onChange={e=>setSearchTerm(e.target.value)}/>
+                                    <div className="max-h-80 overflow-y-auto custom-scrollbar pr-2 space-y-6">
+                                        {nandaIntegral.map(c=>(
+                                            <div key={c.d}><div className="text-[10px] font-black uppercase text-slate-500 mb-3 border-l-2 border-emerald-500 pl-2">Domínio {c.d}: {c.name}</div><div className="flex flex-wrap gap-2">{c.diagnoses.filter(d=>d.toLowerCase().includes(searchTerm.toLowerCase())).map(d=><button key={d} type="button" onClick={()=>setForm(p=>({...p,diagnosticos:p.diagnosticos.includes(d)?p.diagnosticos.filter(x=>x!==d):[...p.diagnosticos,d]}))} className={`px-4 py-2 rounded-lg text-[10px] font-bold transition-all ${form.diagnosticos.includes(d)?'bg-emerald-600 text-white shadow-md':'bg-slate-800 border border-slate-700 text-slate-300 hover:border-slate-500 hover:bg-slate-700/50'}`}>{d}</button>)}</div></div>
+                                        ))}
+                                    </div>
+                                    <div className="pt-4 border-t border-slate-800">
+                                        <TextAreaField label="Raciocínio Clínico e Justificativas" h="h-32" value={form.interpretacao} onChange={v=>setForm({...form, interpretacao:v})} />
+                                    </div>
+                                </div>
+                            )}
+
+                            {activeSection === 'C' && (
+                                <div className="space-y-6">
+                                    <div className="bg-slate-800 p-5 rounded-xl border border-emerald-500/40 shadow-sm">
+                                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4 border-b border-slate-700 pb-3">
+                                            <div className="text-[10px] font-black uppercase text-emerald-400 tracking-wider flex items-center gap-2">
+                                                <Icons.Sparkles size={16}/> Sugestões Inteligentes Baseadas no Objetivo (O) {smartSuggestions.length > 0 && `(${smartSuggestions.length})`}
+                                            </div>
+                                            {smartSuggestions.length > 0 && (
+                                                <button type="button" onClick={applyAllSuggestions} className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg text-[10px] font-black uppercase tracking-wider transition-colors shadow">
+                                                    + Aplicar Todas ({smartSuggestions.length})
+                                                </button>
+                                            )}
+                                        </div>
+                                        {smartSuggestions.length > 0 ? (
+                                            <div className="flex flex-col gap-2">
+                                                {smartSuggestions.map(item => (
+                                                    <button key={item.text} type="button" onClick={()=>setForm(p=>({...p,condutas:p.condutas.includes(item.text)?p.condutas.filter(x=>x!==item.text):[...p.condutas,item.text]}))} className={`text-left px-4 py-2.5 rounded-lg text-[11px] font-semibold transition-all border flex items-start gap-2.5 ${form.condutas.includes(item.text)?'bg-emerald-600 border-emerald-500 text-white shadow-md':'bg-slate-900 border-slate-700 text-slate-300 hover:border-emerald-500/50 hover:bg-slate-800'}`}>
+                                                        <span className={`px-2 py-0.5 rounded text-[9px] font-black uppercase shrink-0 mt-0.5 ${form.condutas.includes(item.text)?'bg-emerald-800 text-emerald-100':'bg-slate-800 text-emerald-400 border border-slate-700'}`}>{item.tag}</span>
+                                                        <span className="leading-snug">{item.text}</span>
+                                                    </button>
+                                                ))}
+                                            </div>
+                                        ) : (
+                                            <div className="text-xs text-slate-400 bg-slate-900/80 border border-slate-700/80 rounded-lg p-4 leading-relaxed">
+                                                Preencha os achados na aba <strong className="text-emerald-400">Objetivo (O)</strong> (sinais vitais, escalas de Glasgow/Braden/Morse/Fugulin, exame físico, terapias, eliminações ou dispositivos invasivos) para gerar prescrições personalizadas automaticamente aqui.
+                                            </div>
+                                        )}
+                                    </div>
+
+                                    <div className="bg-slate-800 p-5 rounded-xl border border-slate-700">
+                                        <div className="text-[10px] font-bold uppercase text-blue-400 mb-4">Condutas Gerais e Rotina Institucional</div>
+                                        <div className="flex flex-col gap-2">
+                                            {condutasGeraisList.map(c=><button key={c} type="button" onClick={()=>setForm(p=>({...p,condutas:p.condutas.includes(c)?p.condutas.filter(x=>x!==c):[...p.condutas,c]}))} className={`text-left px-4 py-2.5 rounded-lg text-[11px] font-semibold transition-all border ${form.condutas.includes(c)?'bg-emerald-600 border-emerald-500 text-white shadow-md':'bg-slate-900 border-slate-700 text-slate-300 hover:border-slate-500 hover:bg-slate-800'}`}>
+                                                {form.condutas.includes(c) ? '✓ ' : '+ '}{c}
+                                            </button>)}
+                                        </div>
+                                    </div>
+                                    <TextAreaField label="Notas e Cuidados Específicos Adicionais" h="h-36" value={form.obs} onChange={v=>setForm({...form, obs:v})} placeholder="Insira aqui condutas específicas adicionais do paciente..." />
+                                </div>
+                            )}
+                        </div>
+                    )}
+                </div>
+            </div>
+            
+            <div className="hidden lg:flex w-[400px] xl:w-[450px] bg-slate-900 border border-slate-800 rounded-xl flex-col overflow-hidden shadow-2xl">
+                <div className="p-4 border-b border-slate-800 bg-slate-800 flex justify-between items-center"><div className="text-[10px] font-black uppercase text-emerald-400 tracking-widest flex items-center gap-2">Terminal AGHUse</div></div>
+                <div className="flex-1 p-4 overflow-hidden flex flex-col bg-slate-950">
+                    <pre className="flex-1 bg-slate-900 border border-slate-800 rounded-xl p-4 text-[11px] font-mono text-emerald-400 overflow-y-auto custom-scrollbar whitespace-pre-wrap select-all leading-loose">{generateText()}</pre>
+                    <button type="button" onClick={copyAghuse} className={`w-full py-4 mt-4 rounded-xl font-black text-[11px] uppercase tracking-widest transition-colors flex justify-center items-center gap-2 ${copySuccess?'bg-emerald-600 text-white shadow-lg shadow-emerald-900/50':'bg-slate-800 hover:bg-slate-700 text-white border border-slate-700'}`}>{copySuccess?"Copiado para a Área de Transferência!":"Copiar Evolução"}</button>
+                </div>
+            </div>
+        </div>
+    );
+};
