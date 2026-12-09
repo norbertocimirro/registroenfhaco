@@ -55,33 +55,33 @@
         Chart.defaults.color = '#94a3b8';
         Chart.defaults.font.family = 'Inter';
 
+        function sanitizeModuleCode(raw) {
+            return raw
+                .replace(/^\uFEFF/, '')
+                .replace(/^\s*import\s*\{[\s\S]*?\}\s*from\s*['"][^'"]+['"][^\n]*/gm, '')
+                .replace(/^\s*import\b[^\n]*/gm, '')
+                .replace(/^\s*export\s+(?:default\s+)?/gm, '');
+        }
+
         async function bootModularApp() {
             const root = document.getElementById('root');
             const files = ['dados.js', 'calculadoras.js', 'soic.js', 'app.js'];
 
             try {
-                const sources = await Promise.all(
-                    files.map(async (file) => {
-                        const res = await fetch(`./${file}?v=${Date.now()}`);
-                        if (!res.ok) {
-                            throw new Error(`Arquivo não encontrado: ${file} (HTTP ${res.status})`);
-                        }
-                        let code = await res.text();
-                        code = code
-                            .replace(/^\uFEFF/, '')
-                            .replace(/(^|[;\n])\s*import\s*(?:[\s\S]*?\bfrom\s*)?['"][^'"]+['"]\s*;?/gm, '$1')
-                            .replace(/(^|[;\n])\s*export\s+(?:default\s+)?/gm, '$1');
-
-                        try {
-                            const testCompiled = Babel.transform(code, { presets: ['react'] }).code;
-                            new Function(testCompiled);
-                        } catch (fileErr) {
-                            const badLine = code.split('\n').find(l => l.includes('import')) || '';
-                            throw new Error(`Erro em ${file}: ${fileErr.message}${badLine ? '\nLinha: ' + badLine.trim() : ''}`);
-                        }
-                        return code;
-                    })
-                );
+                const sources = [];
+                for (const file of files) {
+                    const res = await fetch(`./${file}?v=${Date.now()}`);
+                    if (!res.ok) {
+                        throw new Error(`Arquivo não encontrado no servidor: ${file} (HTTP ${res.status})`);
+                    }
+                    const cleaned = sanitizeModuleCode(await res.text());
+                    try {
+                        Babel.transform(cleaned, { presets: ['react'] });
+                    } catch (fileErr) {
+                        throw new Error(`Erro de sintaxe em ${file}:\n${fileErr.message}`);
+                    }
+                    sources.push(cleaned);
+                }
 
                 const combinedJSX = sources.join('\n\n');
                 const compiledJS = Babel.transform(combinedJSX, { presets: ['react'] }).code;
