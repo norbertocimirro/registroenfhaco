@@ -69,14 +69,15 @@
                         let code = await res.text();
                         code = code
                             .replace(/^\uFEFF/, '')
-                            .replace(/^\s*import\s+(?:[\s\S]*?\s+from\s+)?['"][^'"]+['"][^\n]*/gm, '')
-                            .replace(/^\s*export\s+(?:default\s+)?/gm, '');
+                            .replace(/(^|[;\n])\s*import\s*(?:[\s\S]*?\bfrom\s*)?['"][^'"]+['"]\s*;?/gm, '$1')
+                            .replace(/(^|[;\n])\s*export\s+(?:default\s+)?/gm, '$1');
 
-                        // Valida a compilação individual de cada módulo
                         try {
-                            Babel.transform(code, { presets: ['react'] });
+                            const testCompiled = Babel.transform(code, { presets: ['react'] }).code;
+                            new Function(testCompiled);
                         } catch (fileErr) {
-                            throw new Error(`Erro em ${file}:\n${fileErr.message}`);
+                            const badLine = code.split('\n').find(l => l.includes('import')) || '';
+                            throw new Error(`Erro em ${file}: ${fileErr.message}${badLine ? '\nLinha: ' + badLine.trim() : ''}`);
                         }
                         return code;
                     })
